@@ -6,16 +6,16 @@
 
 | بخش | نام‌ و محل نمونه |
 | --- | --- |
-| دامنه | `Core/Domain/Posts/Post.cs`، `PostId.cs`، `PostContent.cs` و `Events/PostCreated.cs` |
-| قرارداد عملیات | `Core/Contract/Posts/Commands/CreatePostCommand.cs` و `UpdatePostCommand.cs`، `Queries/GetPostQuery.cs` و `GetPostsQuery.cs` |
+| دامنه | `Core/Domain/Posts/Entities/Post.cs`، `Core/Domain/Posts/ValueObjects/PostContent.cs` و `Core/Domain/Posts/Events/PostCreated.cs`. `PostId.cs` در `framework/Core/Domain/ValueObjects` است. |
+| قرارداد عملیات | `Core/Contract/Posts/Commands/CreatePostCommand.cs` و `UpdatePostCommand.cs`، `Queries/GetPostQuery.cs` و `GetPostItemsByFilterQuery.cs` |
 | اجرا | `Core/Application/Posts/Commands/UpdatePostCommandHandler.cs` و `Events/StagePostCreatedHandler.cs` |
-| قرارداد رویداد | `Core/Contract/IntegrationEvents/Posts/PostCreatedIntegrationEvent.cs` |
-| SQL و HTTP | `Infrastructure/SqlServer/BlogDbContext.cs`، `Presentation/Http/Posts/PostEndpoints.cs` و `Models/UpdatePostRequest.cs` و `PostItemResponse.cs` |
+| قرارداد و مصرف رویداد | `framework/Core/Contract/Events/PostCreatedIntegrationEvent.cs` و `Core/Application/IntegrationEvents/Posts` در ماژول مصرف‌کننده |
+| SQL و HTTP | `Infrastructure/SqlServer/BlogDbContext.cs` و `Configurations/PostConfiguration.cs`. `Presentation/Http/Posts/PostEndpoints.cs`، `Posts/Models/UpdatePostRequest.cs` و `PostItemResponse.cs` |
 | ClientApp | `app/features/posts/post-editor.tsx`، API client همان feature و `FormDialog`، DataGrid و Toast مشترک |
 
 ثبت پست از `PostContent` معتبر استفاده می‌کند. `Post.Create` رویداد `PostCreated` را ثبت می‌کند و handler رویداد، `PostCreatedIntegrationEvent` با نوع پایدار `owl.blog.post-created` را در Outbox آماده می‌کند. پست و پیام در واحد کار یک commit دارند. پس از commit worker پیام را تحویل می‌دهد و مصرف‌کننده با `EventId` تکرار را مدیریت می‌کند.
 
-برای خواندن فهرست، `PostListRequest` به `GetPostsQuery` با `PaginationFilter` تبدیل می‌شود. sort به `PostSort` و `PostSortDirection` نگاشت می‌شود. Query روی مجموعهٔ فیلترشده projection و count می‌گیرد. مرز HTTP `PaginationResponse<PostItemResponse>` می‌دهد و DataGrid حالت صفحه را از URL می‌گیرد.
+برای خواندن فهرست، `GetPostRequest` به `GetPostItemsByFilterQuery` با `PaginationFilter` تبدیل می‌شود. sort به `PostSort` و `PostSortDirection` نگاشت می‌شود. Query روی مجموعهٔ فیلترشده projection و count می‌گیرد. مرز HTTP از `PagedData<PostView>` به `PagedData<PostItemResponse>` می‌رسد و DataGrid حالت صفحه را از URL می‌گیرد.
 
 ## ویرایش و نسخهٔ رکورد
 

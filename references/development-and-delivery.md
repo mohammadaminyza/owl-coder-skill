@@ -31,7 +31,11 @@ pwsh -File scripts/Format.ps1 -Scope Backend -Check
 pwsh -File scripts/Format.ps1 -Scope Frontend -Check
 ```
 
-بک‌اند با `dotnet format whitespace` روی Solution و فرانت با Prettier قفل‌شده در lockfile بررسی می‌شوند. محدودهٔ فرانت شامل سورس ClientApp، پیکربندی و تست مرورگر است. خروجی غیرصفر را بررسی کن تا آماده نبودن محیط از نیاز به فرمت مشخص شود. برای تغییرات کوچک، diff فرمت را به محدودهٔ کار محدود کن.
+بک‌اند با `dotnet format` روی Solution و قواعد `.editorconfig` بررسی می‌شود، از جمله `IDE0005` برای using اضافی و `IDE0065` برای محل using. فرانت با Prettier قفل‌شده در lockfile بررسی می‌شود. محدودهٔ فرانت شامل سورس ClientApp، پیکربندی و تست مرورگر است. خروجی غیرصفر را بررسی کن تا آماده نبودن محیط از نیاز به فرمت مشخص شود. برای تغییرات کوچک، diff فرمت را به محدودهٔ کار محدود کن.
+
+## Git hooks و انتشار
+
+Hookهای نصب‌شدهٔ clone را در commit و push عادی حفظ کن. `pre-commit` روی staged files فرمت C# و ClientApp، ساختار JSON/YAML/XML، نشانگرهای merge و فایل‌های بزرگ جدید را بررسی می‌کند. `pre-push` تطابق tag انتشار با نسخه را می‌سنجد. برای انتشار نسخه با درخواست کاربر، `git release` نسخه‌های بک‌اند و ClientApp را همگام می‌کند و tag حاشیه‌دار می‌سازد. حالت `--no-push` صرفاً release را محلی آماده می‌کند. برای به‌روزرسانی عادی، commit و push معمولی کافی است. جزئیات نصب و انتشار در `README.md` است.
 
 ## CI، CD و اسناد همراه تغییر
 
