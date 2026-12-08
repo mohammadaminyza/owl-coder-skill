@@ -38,3 +38,5 @@ Use typed Request and Response models. Bind simple query parameters by their nam
 راهنمای جاری رابط و پیش‌نمایش، `docs/design/README.md` است.
 
 For Owl Saapp, implement each page from the components already available in ClientApp app/ui. Follow the matching /components example for composition and behavior, including form dialogs, workspace headers, server-paginated grids, static tables, status feedback, date display, and charts. Add missing reusable behavior at the shared component boundary. Verify the composed feature in desktop and mobile RTL.
+
+For Owl, use the shared, icon-only row action trigger with a translated accessible name and named menu items. When editing from a specific row, render one selector preselected and disabled for that record. Read currency options from the owner, show the locale display name, symbol and code, and submit the code. Settings for a business policy should state its active status and the records affected.
