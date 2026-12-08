@@ -1,5 +1,13 @@
 # معماری، نام‌گذاری و مدل‌سازی Owl
 
+## Repository and Unit of Work
+
+In Owl, put each aggregate repository interface in the owning feature's Domain Services. The SQL implementation loads and stages collection changes. Application services and command handlers coordinate use cases, call aggregate behavior, and explicitly call CommitAsync through that module's Unit of Work. Keep writes and transaction mechanics in persistence and business rules in Domain. Use the existing transaction runner when the use case needs atomicity across SQL modules.
+
+OwlBaseDbContext is the common runtime base. The Host OwlDatabaseContext is for the consolidated migration. Declare physical schema and collation in the Fluent mappings. Keep reusable stateless domain functions in Utilities and typed domain values in ValueObjects. Define Owl access claims with the shared AccessClaim enum and stable codes. Keep roles and assignments in persistence. Drive UI visibility from effective permissions for the active organization and applicable scope, with authorization enforced at the server.
+
+Keep each feature’s endpoint, HTTP request and response types, and workers within its owning module. The Host registers modules at the composition root. Use module contracts for cross-module reads. Reuse the shared pagination default and the SQL client default. Name security time limits after the credential they govern, including the temporary tenant-validation token while signing in. Put business effects in named domain operations or event handlers and keep them out of SQL triggers.
+
 ## ساختار و مالکیت
 
 | محل | مسئولیت |
@@ -7,7 +15,7 @@
 | `src/Host` | Composition root، پیکربندی، کشف endpoint و اجرای ClientApp |
 | `src/<Module>/Core/Domain/<Feature>` | Aggregate و Entity در `Entities`، enum اختصاصی در `Enums` و Value Object اختصاصی در `ValueObjects`. `Events`، `Exceptions`، `Models`، `Rules`، `Specifications` و `Services` را بر اساس نقش واقعی اضافه کن. |
 | `src/<Module>/Core/Application/<Feature>` | handler در `Commands`، `Queries` یا `Events` و پیاده‌سازی سرویس در `Services`. تنظیمات سطح لایه در `Application/Configurations` و مصرف رویداد عمومی در `Application/IntegrationEvents/<Feature>` قرار می‌گیرد. |
-| `src/<Module>/Core/Contract/<Feature>` | فرمان و Query در `Commands` و `Queries`، DTO در `Models` و رابط سرویس در `Services`. |
+| `src/<Module>/Core/Contract/<Feature>` | فرمان و Query در `Commands` و `Queries`، مدل قرارداد در `Models` و رابط سرویس در `Services`. |
 | `framework/Core/Domain/ValueObjects` | همهٔ Typed IDها، هرکدام یک فایل و یک تعریف در namespace `Owl.Framework.Core.Domain.ValueObjects`. |
 | `framework/Core/Domain/Enums` | enum با معنای مشترک واقعی میان ماژول‌ها. |
 | `framework/Core/Contract/Events` | تعریف قراردادهای Integration Event و building block رویداد عمومی. |
@@ -32,6 +40,7 @@
 | مدل HTTP | `<Verb><AggregateSingular>Request` مانند `GetProductRequest`، `CreateProductRequest`، `UpdateProductRequest` و `RemoveProductRequest`. پاسخ شکل داده را بیان می‌کند، مانند `ProductItemResponse`، `ProductSummaryResponse` یا `ProductResponse`. |
 | عملیات گروهی | الگوی Octopus `CreateBatchOfProductsCommand` و `CreateBatchOfProductsRequest`. هر عضو batch می‌تواند `CreateProductRequest` باشد. |
 | مدل یا مقدار دامنه | `Organization`، `OrganizationId`، `OrganizationCode`، `ProductStatus` و `PriceType` |
+| مدل خواندن در قرارداد | `ProductItemModel.cs` در `Core/Contract/Products/Models`. در Domain و Contract از نام مفهوم یا نقشی مثل `ProductItemModel` استفاده کن و پسوندهای `Dto` و `DTO` را کنار بگذار. `Model` وقتی مناسب است که نقش مدل را روشن‌تر کند. |
 | رویداد و هندلر | `PostCreated`، `PostCreatedIntegrationEvent` و `StagePostCreatedHandler` در نمونهٔ Blog |
 
 Entity از مفهوم دامنه نام می‌گیرد، مثل `Organization` یا `Product`. از نقش داخلی SQL در نام مدل دامنه استفاده نکن. پروژه‌ها نام لایه دارند، مثل `Domain`، `Contract`، `Application`، `Http` و `SqlServer`. اسمبلی مالکیت ماژول را نشان می‌دهد. نام فایل‌های feature و UI با `kebab-case` و نام کامپوننت با `PascalCase` است. برای نوع‌هایی مثل enum، exception و Value Object هم همان قاعدهٔ فایل هم‌نام را اعمال کن.
@@ -50,7 +59,7 @@ Entity از مفهوم دامنه نام می‌گیرد، مثل `Organization`
 
 ## enum و انتقال وضعیت
 
-برای `Status` و `Type` با مجموعهٔ بسته enum دامنه بساز. اعضا `PascalCase` و معنادار باشند. `ProductStatus`، `ProductType`، `PriceType` و `ProductPriceStatus.NeedsReview` نمونه‌اند. `ProductStatus` و `ProductType` در `Catalog/Core/Domain/Products/Enums` هستند. مصرف این نوع‌ها توسط DTO دلیل انتقالشان به Framework نیست. enum تنها وقتی در Framework تعریف می‌شود که معنا و مقادیرش در چند ماژول واقعاً مشترک باشد. نام و مجموعهٔ مقادیر را با SQL و داده‌های فعلی تطبیق بده. نمایش ذخیره‌شده یا wire را در mapper نگه دار، مانند `needs_review` برای `NeedsReview` در `SqlEnumConverter<TEnum>`. برای قیدهای بسته و دادهٔ باز مثل MIME، نوع متناسب با قرارداد را انتخاب کن.
+برای `Status` و `Type` با مجموعهٔ بسته enum دامنه بساز. اعضا `PascalCase` و معنادار باشند. `ProductStatus`، `ProductType`، `PriceType` و `ProductPriceStatus.NeedsReview` نمونه‌اند. `ProductStatus` و `ProductType` در `Catalog/Core/Domain/Products/Enums` هستند. مصرف این نوع‌ها توسط مدل قرارداد دلیل انتقالشان به Framework نیست. enum تنها وقتی در Framework تعریف می‌شود که معنا و مقادیرش در چند ماژول واقعاً مشترک باشد. نام و مجموعهٔ مقادیر را با SQL و داده‌های فعلی تطبیق بده. نمایش ذخیره‌شده یا wire را در mapper نگه دار، مانند `needs_review` برای `NeedsReview` در `SqlEnumConverter<TEnum>`. برای قیدهای بسته و دادهٔ باز مثل MIME، نوع متناسب با قرارداد را انتخاب کن.
 
 فرایند روی enum تصمیم می‌گیرد و Aggregate انتقال‌های معتبر را با عملیات نام‌دار اعمال می‌کند. در مثال سفارش، `Order.Approve()` انتقال `Submitted → Approved` را انجام می‌دهد و سفارش `Draft` با نتیجهٔ مشخص رد می‌شود. هر حالت تعریف‌شده، انتقال مجاز و رد معنادار به ماتریس تست برسد.
 
@@ -62,6 +71,14 @@ Entity از مفهوم دامنه نام می‌گیرد، مثل `Organization`
 
 ## رویداد و ذخیره‌سازی
 
+For Owl integration events, use the stable concrete event type and persist the event ID and delivery status. Keep event version fields out of the payload and Outbox. Record policy revisions as business data on workflow documents. OrganizationId determines the tenant configuration scope. Preserve the business operations and invariants from the module process reference while making supported policy choices configurable.
+
 Domain Event داخلی از تغییر معتبر Aggregate می‌آید. قرارداد Integration Event در `framework/Core/Contract/Events` تعریف می‌شود. هندلر مصرف در `Core/Application/IntegrationEvents/<Feature>` ماژول مصرف‌کننده و Domain Event در `Core/Domain/<Feature>/Events` ماژول مالک قرار می‌گیرند. اگر تحویل قابل‌تکرار لازم است، تغییر داده و ثبت پیام Outbox را در یک commit انجام بده. Worker بعد از commit تحویل می‌دهد. پایداری `EventId`، کنترل مصرف دوباره، rollback و retry قابل بررسی باشند. نام رویداد از نسخهٔ مسیر HTTP تأثیر نمی‌گیرد. تغییر نام پیام ذخیره‌شده، شناسه و داده و وضعیت تحویل را حفظ کند.
 
-منابع Owl در checkout فعال شامل `docs/architecture.md`، `src/Organization/Core`، `src/Catalog/Infrastructure/SqlServer/Products/Queries` و `framework/Infrastructure/SqlServer` هستند.
+منابع Owl در checkout فعال شامل `docs/architecture.md`، `src/Enterprise/Core`، `src/Catalog/Infrastructure/SqlServer/Products/Queries` و `framework/Infrastructure/SqlServer` هستند.
+
+## ERP Code First
+
+For the Owl-owned ERP schema, put approved schema changes in the owning Owl model and Fluent mapping before generating an EF migration. Reference catalog reviews are read-only. Verify table and column shape and relational objects against the approved SQL catalog. The initial ERP delivery builds all approved schema objects with one runnable EF migration. Exercise adoption on an isolated populated database as a separate verification.
+
+Use explicit Identity account-to-organization membership rows for the Owl ERP company selector and session validation. The account is independent from an organization. The membership key combines UserId and OrganizationId, and the organization is a typed reference into Enterprise. Deleting a membership invalidates access to that organization.

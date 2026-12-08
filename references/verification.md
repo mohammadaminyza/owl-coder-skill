@@ -12,7 +12,7 @@
 | Integration در `tests/Modules/<Module>` | نگاشت و ذخیرهٔ SQL، تراکنش، رقابت، migration و تکرار | حساب در قلمرو مجاز به کاتالوگ برسد و رکوردهای شرکت دیگر حتی در count ظاهر نشوند. |
 | HTTP در `tests/Modules/<Module>/Http` | ورودی و خروجی نسخه‌دار، status، خطا، headers و مجوز | ورود با سازمان مجاز، انتخاب خارج از دسترسی، نشست غایب و payload نامعتبر. |
 | E2E در `tests/E2E/ClientApp` | مسیر کاربر در مرورگر، Next، Host و دادهٔ ایزوله | کاربر شرکت را انتخاب کند، خطای ورود را ببیند، اصلاح کند، وارد شود و پس از refresh همان نشست را ببیند. |
-| Architecture در `tests/Architecture.Tests` | جهت وابستگی پروژه و جای نوع‌ها | `ProjectBoundaries` جهت وابستگی را می‌سنجد. `SourceLayout` پوشهٔ feature/role، تعریف یکتای Typed ID در Framework، enumهای Catalog، رویداد مشترک، EF Configuration و ثبت HTTP را بررسی می‌کند. |
+| Architecture در `tests/Architecture.Tests` | جهت وابستگی پروژه و جای نوع‌ها | `ProjectBoundaries` جهت وابستگی را می‌سنجد. `SourceLayout` پوشهٔ feature/role، نام مدل‌های Domain و Contract بدون پسوند `Dto` یا `DTO`، تعریف یکتای Typed ID در Framework، enumهای Catalog، رویداد مشترک، EF Configuration و ثبت HTTP را بررسی می‌کند. |
 | Performance و Scale | ظرفیت مسیر واقعی با workload و معیار قابل مقایسه | p95، throughput و نرخ خطای Query با فیلتر و صفحه‌بندی. در Scale Out، ترافیک هر replica بررسی شود. |
 
 برای API بررسی کن نتیجهٔ ردشده ممکن است با تنظیمات ناقص هم به دست بیاید. در همان fixture مسیر مجاز را هم امتحان کن. برای rollback یا idempotency، داده یا اثر پایدار را پس از عمل بررسی کن. برای مقایسهٔ کارایی، منابع، داده، workload، baseline و معیار نتیجه را یکسان و مشخص نگه دار.
@@ -27,6 +27,8 @@
 
 ## اجرا و شواهد
 
-از `tests/README.md` و manifestهای checkout فعال شروع کن. برای فرمت کد در محدودهٔ تغییر، [فرمان بررسی بک‌اند و فرانت](development-and-delivery.md) را ببین. بسته به تغییر از `dotnet test Owl.slnx`، `npm --prefix src/Host/ClientApp run typecheck`، مجموعهٔ HTTP ماژول و Playwright استفاده کن. بررسی‌های SQL با `OWL_TEST_SQLSERVER` و دیتابیس ایزوله اجرا می‌شوند. مجموعهٔ HTTP و E2E Identity به fixtureهای Identity و Catalog، Host آزمایشی و Identity فعال نیاز دارد. قبل از مرورگر، `OWL_TEST_BASE_URL` و برای spec هویت `OWL_TEST_IDENTITY` را طبق راهنما تنظیم کن. اثبات Secure Cookie در build منتشرشده انجام می‌شود.
+از `tests/README.md` و manifestهای checkout فعال شروع کن. برای فرمت کد در محدودهٔ تغییر، [فرمان بررسی بک‌اند و فرانت](development-and-delivery.md) را ببین. بسته به تغییر از `dotnet test Owl.slnx`، `npm --prefix src/Host/ClientApp run typecheck`، مجموعهٔ HTTP ماژول و Playwright استفاده کن. بررسی‌های SQL با `OWL_TEST_SQLSERVER` و دیتابیس ایزوله اجرا می‌شوند. پروژهٔ تست را با runner استاندارد xUnit اجرا کن. برای HTTP و E2E پروژهٔ جداگانهٔ `tests/Modules/Identity/Fixture` را با `ConnectionStrings:OwlDb` آزمایشی اجرا کن. این ابزار و تست‌های xUnit از fixture مشترک C# استفاده می‌کنند. قبل از مرورگر، `OWL_TEST_BASE_URL` و برای spec هویت `OWL_TEST_IDENTITY` را طبق راهنما تنظیم کن. اثبات Secure Cookie در build منتشرشده انجام می‌شود.
 
 در تغییر نام یا مسیر، `dotnet test tests/Architecture.Tests/Architecture.Tests.csproj` را برای قراردادهای ساختاری اجرا کن. سناریوهای پوشش‌داده‌شده، دستور یا مسیر اجرا، نتیجهٔ واقعی و علت رد شدن یا Skip شدن هر بررسی لازم را گزارش کن. اگر فقط مستند تغییر کرده، پیوندها و نمونه‌های عملی همان مستند را اعتبارسنجی کن.
+
+- بیلد Development را برای HMR و بیلد انتشار را برای ورود، دسترسی و اجرای واقعی مرورگر جدا بسنج. روی لینک عمیقِ بدون مجوز بررسی کن که API پاسخ ۴۰۳ بدهد و ClientApp پس از نمایش صفحهٔ دسترسی وارد چرخهٔ بارگذاری نشود. بیلد آزمایشی را در پوشه و پورت مستقل از Next Dev فعال کاربر اجرا کن.

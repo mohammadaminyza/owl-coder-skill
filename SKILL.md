@@ -1,6 +1,6 @@
 ---
 name: owl-development
-description: Develop, debug, review, test, or document features in the Owl .NET modular monolith and its SAAP ClientApp, including Owl worktrees and checkouts. Use for Owl module ownership, naming, typed IDs, value objects, enums, versioned APIs, SQL mappings, and scenario-driven verification.
+description: Develop, debug, review, test, or document features in the Owl .NET modular monolith and its Saapp ClientApp, including Owl worktrees and checkouts. Use for Owl module ownership, naming, typed IDs, value objects, enums, versioned APIs, SQL mappings, and scenario-driven verification.
 ---
 
 # توسعهٔ Owl
@@ -20,7 +20,7 @@ description: Develop, debug, review, test, or document features in the Owl .NET 
 | کار | مرجع |
 | --- | --- |
 | نام و جای فایل، پوشه‌های Domain/Application/Contract، Typed ID، enum، EF و Outbox | [معماری و مدل‌سازی](references/architecture-and-modeling.md) |
-| نام Request/Response، PagedData، endpoint، Identity یا چیدمان SAAP | [HTTP و ClientApp](references/http-and-client.md) |
+| نام Request/Response، PagedData، endpoint، Identity یا چیدمان Saapp | [HTTP و ClientApp](references/http-and-client.md) |
 | ماتریس سناریو، Unit، Integration، Postman، E2E و کارایی | [تست و اعتبارسنجی](references/verification.md) |
 | اجرای محلی، کانفیگ، OwlDb، فرمت، Git hooks یا استقرار | [توسعه و تحویل](references/development-and-delivery.md) |
 | نمونهٔ کامل از نام فایل تا API، Outbox و تست | [نمونهٔ آموزشی Blog](references/blog-example.md) |

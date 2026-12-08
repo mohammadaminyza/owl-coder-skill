@@ -1,5 +1,9 @@
 # اجرای توسعه، داده، مستند و تحویل
 
+## Typed options
+
+Use the standard AddOptions<T>().Bind(configuration.GetSection(...)) in the owning ServiceCollectionExtensions. Name each application-owned configuration section after its options type and bind it with GetSection(nameof(TOptions)), following Octopus. Keep standard framework sections such as ConnectionStrings and Serilog. Update deployment variables, ignored development settings, and tests together when a section changes. Put <CHANGE_ME> in required secret samples and use real secrets through User Secrets or the environment. Keep the API CORS allowlist separate from Kestrel listener settings. Keep the wiring simple and reuse the registration already provided by .NET.
+
 ## از checkout فعال شروع کن
 
 `Owl.slnx` و فایل‌های `global.json`، `Directory.Build.props`، `Directory.Packages.props` و manifest و lockfile فرانت را بخوان. SDK، زبان، بسته‌های .NET و Node از همین فایل‌ها می‌آیند. هنگام ارتقا فقط وابستگی‌های درگیر را دست بزن و سازگاری و وضعیت نسخهٔ پایدار را بررسی کن. CI و آزمون‌های مرتبط نسخهٔ حل‌شده را می‌سنجند.
@@ -8,8 +12,8 @@
 | --- | --- |
 | اجرای سریع و وضعیت سرویس‌ها | `README.md` |
 | Host از سورس، Compose و ورود | `docs/development/running.md` |
-| ساختار، مدل SQL و مالکیت | `docs/architecture.md` و `database/OwlDb.sql` |
-| فرانت SAAP و مرجع کامپوننت | `docs/design/README.md` و `src/Host/ClientApp` |
+| ساختار، مدل SQL و مالکیت | `docs/architecture.md` و migrationهای SQL Server |
+| فرانت Saapp و مرجع کامپوننت | `docs/design/README.md` و `src/Host/ClientApp` |
 | fixtureها، فرمان تست و Playwright | `tests/README.md` |
 | image، SQL و پیکربندی مشتری | `docs/deployment/azure-devops.md`، `pipelines/azure-ci.yml` و `pipelines/azure-deploy.yml` |
 | مقایسهٔ گزینه‌های زیرساختی | `docs/research/` |
@@ -18,8 +22,8 @@
 
 - از providerهای استاندارد ASP.NET برای تنظیمات پایه، محیط، environment و args استفاده کن. بخش سفارشی options تایپ‌شده و اعتبارسنجی در نقطهٔ ثبت مناسب داشته باشد. URL، origin، اتصال و timeout از کانفیگ بیایند. اسرار را در User Secrets، محیط، فایل محلی یا secret store مقصد نگه دار.
 - نام runtime دیتابیس و کلید اتصال `OwlDb` است. `SodDb` نام مرجع تحلیل schema است. برای اجرای محلی، `.env.example` و دستورهای README را مبنا بگیر. Compose شامل SQL Server و RustFS است و ASP.NET ورودی مشترک Host و Next.js را ارائه می‌دهد. برای استفاده از Next Dev، طبق راهنمای جاری `dotnet run --project src/Host` را با اتصال محلی آماده اجرا کن.
-- آماده‌سازی اولیهٔ داده در نسخهٔ جاری با `database/OwlDb.sql` انجام می‌شود. پیش از اسکریپت یا migration، مقصد محلی، آزمایشی یا مقصد مجاز همان عملیات را مشخص کن و اتصال انتخاب‌شده را با آن تطبیق بده. schema و دادهٔ هویت و سازمان برای ورود آماده باشند. برای تست از fixture ایزوله استفاده کن.
-- نگاشت‌ جدول‌های موجود Organization و Catalog از migrationهای contextهای فعلی کنار گذاشته می‌شود. برای ماژول مالک schema تازه، EF migration توصیفی و history در همان ماژول تعریف می‌شوند. تغییر داده را روی دیتابیس تازه و نسخهٔ قبلی با دادهٔ نماینده بسنج. bootstrap یا migration مرحلهٔ صریح آماده‌سازی است.
+- The owning module defines the schema through its Fluent EF mappings. Apply migrations with the same version of the Host using --migrate. Test fixtures apply the same Host migration and add sample data with EF. Configure the connection at the composition boundary.
+- Keep one executable Host Init, one model snapshot, and one Owl migration history before first release. Test installation on an empty database and rerun the same command to verify idempotency. Preserve published migrations and add forward Host migrations after release.
 
 ## فرمت بک‌اند و فرانت
 
@@ -39,6 +43,6 @@ Hookهای نصب‌شدهٔ clone را در commit و push عادی حفظ کن
 
 ## CI، CD و اسناد همراه تغییر
 
-CI تصویر آزمایش‌شده و artifactهای همان release را می‌سازد. CD همان digest را با تنظیمات و secretهای مقصد اجرا می‌کند. در نسخهٔ جاری SQL پایه با artifact همراه است و آماده‌سازی schema پیش از بالا آوردن نسخه انجام می‌شود. برای ماژول دارای migration از bundle همان release طبق راهنمای استقرار استفاده کن. دسترسی اجرا و دسترسی DDL را در تنظیمات محیط مدیریت کن.
+CI تصویر آزمایش‌شده و artifactهای همان release را می‌سازد. CD همان digest را با تنظیمات و secretهای مقصد اجرا می‌کند. مرحلهٔ استقرار فرمان `--migrate` را از image همان release و با اتصال DDL اجرا می‌کند. دسترسی اجرا و دسترسی DDL را در تنظیمات محیط مدیریت کن. در Verify تگ انتشار، فایل مرجع بازبینی‌شده را فقط‌خواندنی به container تست بده و ماتریس تطبیق را همراه شواهد انتشار منتشر کن. تمرین انتقال داده را روی پایگاه جدا بسنج و ابزار انتقال SodDb را خارج از سورس Owl در `D:/Git/sod-sync` نگه دار.
 
 با تغییر قرارداد HTTP، OpenAPI، درخواست ذخیره‌شده و تست را هماهنگ کن. با تغییر مرزبندی، علت و مالکیت را در معماری ثبت کن. با تغییر setup، دستور توسعه را قابل اجرای دوباره نگه دار. با تغییر UI مشترک، نمونهٔ `/components` و راهنمای طراحی را به‌روز کن. README نقطهٔ شروع بماند و هر راهنمای تخصصی پیش‌نیاز، فرمان و نتیجهٔ قابل مشاهدهٔ خودش را توضیح دهد.
