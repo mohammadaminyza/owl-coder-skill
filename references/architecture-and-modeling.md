@@ -19,10 +19,10 @@ Keep each feature’s endpoint, HTTP request and response types, and workers wit
 | `framework/Core/Domain/ValueObjects` | همهٔ Typed IDها، هرکدام یک فایل و یک تعریف در namespace `Owl.Framework.Core.Domain.ValueObjects`. |
 | `framework/Core/Domain/Enums` | enum با معنای مشترک واقعی میان ماژول‌ها. |
 | `framework/Core/Contract/Events` | تعریف قراردادهای Integration Event و building block رویداد عمومی. |
-| `src/<Module>/Infrastructure/SqlServer` | نگاشت هر Entity در `Configurations`، مدل صرفاً SQL در `Models`، Query مستقیم در `<Feature>/Queries` و migration در context مالک. |
+| `src/<Module>/Infrastructure/SqlServer` | Fluent entity mappings live in Configurations, SQL projections in Models, and query handlers under the feature. The deployment migration lives in Host. |
 | `src/<Module>/Presentation/Http/<Feature>` | گروه `IHttpEndpoints` مستقیم زیر feature و Request/Response زیر `<Feature>/Models`. تنظیمات HTTP در `Http/Configurations/Options` قرار می‌گیرند. |
 
-ماژول از مسئولیت تجاری، چرخهٔ عمر و مالکیت داده می‌آید. `Core` در schema مبدأ یک نام دیتابیس است و در ساختار کد محل لایه‌های مرکزی ماژول. Organization مالک دادهٔ سازمان و Identity مالک قواعد ورود، مجوز و نشست است. Catalog و Identity برای محدودهٔ سازمان همان `OrganizationId` تعریف‌شده در Framework را مصرف می‌کنند. API و قرارداد ماژول مالک مرز ارتباط بین ماژول‌هاست. DbContext و جزئیات EF در ماژول خودش باقی می‌ماند.
+ماژول از مسئولیت تجاری، چرخهٔ عمر و مالکیت داده می‌آید. `Core` در schema مبدأ یک نام دیتابیس است و در ساختار کد محل لایه‌های مرکزی ماژول. Enterprise مالک دادهٔ سازمان و Identity مالک قواعد ورود، مجوز و نشست است. Catalog و Identity برای محدودهٔ سازمان همان `OrganizationId` تعریف‌شده در Framework را مصرف می‌کنند. API و قرارداد ماژول مالک مرز ارتباط بین ماژول‌هاست. DbContext و جزئیات EF در ماژول خودش باقی می‌ماند.
 
 - **KISS و YAGNI.** فقط لایه یا abstraction دارای مسئولیت واقعی را بساز. اگر Query فقط خواندن و projection SQL است، یک handler در Infrastructure ماژول داده کافی است. `GetProductItemsByFilterQueryHandler` در `Infrastructure/SqlServer/Products/Queries` نمونهٔ موجود است.
 - **DRY و SOLID.** یک قاعده یک مالک دارد. هر نوع مسئولیت روشن و هر رابط سطح مورد نیاز مصرف‌کننده را دارد. پیاده‌سازی‌های جایگزین رفتار قرارداد را حفظ می‌کنند. توسعهٔ رفتار در نقطهٔ طبیعی مدل یا قرارداد رخ می‌دهد. وابستگی فنی به سمت قرارداد مناسب جهت دارد.
@@ -34,7 +34,7 @@ Keep each feature’s endpoint, HTTP request and response types, and workers wit
 
 | نقش | نام نمونه |
 | --- | --- |
-| عمل نوشتن و هندلر | `SignInCommand.cs` و `SignInCommandHandler.cs`. در Blog آموزشی `UpdatePostCommand.cs` و `UpdatePostCommandHandler.cs` |
+| عمل نوشتن و هندلر | `SignInWithPasswordCommand.cs` و `SignInWithPasswordCommandHandler.cs`. در Blog آموزشی `UpdatePostCommand.cs` و `UpdatePostCommandHandler.cs` |
 | عملیات خواندن | `GetOrganizationQuery.cs` و `GetOrganizationQueryHandler.cs` برای مفرد، `GetOrganizationsQuery.cs` و `GetOrganizationsQueryHandler.cs` برای فهرست |
 | جست‌وجو و صفحه‌بندی | `GetProductItemsByFilterQuery.cs` و `GetProductItemsByFilterQueryHandler.cs` |
 | مدل HTTP | `<Verb><AggregateSingular>Request` مانند `GetProductRequest`، `CreateProductRequest`، `UpdateProductRequest` و `RemoveProductRequest`. پاسخ شکل داده را بیان می‌کند، مانند `ProductItemResponse`، `ProductSummaryResponse` یا `ProductResponse`. |
@@ -79,6 +79,12 @@ Domain Event داخلی از تغییر معتبر Aggregate می‌آید. قر
 
 ## ERP Code First
 
-For the Owl-owned ERP schema, put approved schema changes in the owning Owl model and Fluent mapping before generating an EF migration. Reference catalog reviews are read-only. Verify table and column shape and relational objects against the approved SQL catalog. The initial ERP delivery builds all approved schema objects with one runnable EF migration. Exercise adoption on an isolated populated database as a separate verification.
+Keep warehouse locations, warehouse layouts, warehouse workflows, and stock operations in the Owl Inventory module. Warehouse is a domain concept inside Inventory.
+
+For the Pegah ERP schema owned by Owl, use the owning Owl domain model and Fluent mappings as the Code First source. Inventory owns warehouse locations, layouts, workflows and stock operations, including the Warehouse domain concept. Change the model first, then generate and verify the EF migration against the approved read-only catalog. Before the first Owl deployment, consolidate the approved schema into one executable Host Init migration and a single Host snapshot and history. Apply it with one Host --migrate invocation on an empty database. Guard existing databases against applying Init when they lack recognized Host history. After release, preserve published migration IDs and content and add forward migrations in Host. This rule governs Owl-owned ERP schema. AIQ-owned databases retain their own deployment paths.
 
 Use explicit Identity account-to-organization membership rows for the Owl ERP company selector and session validation. The account is independent from an organization. The membership key combines UserId and OrganizationId, and the organization is a typed reference into Enterprise. Deleting a membership invalidates access to that organization.
+
+In Owl, use singular module names and plural aggregate feature folders. Register typed options in the owning layer and each typed-ID converter once in EF conventions. Put business invariants in value objects and aggregate methods, and keep SQL constraints for data integrity and owned relationships. Reference other aggregates by typed IDs. Domain exceptions carry a meaningful message and typed context, with any stable HTTP problem code mapped at the presentation boundary. Keep atomic claims, roles containing claims, and direct user grants as the access model.
+
+For Owl ERP, keep customer-data extraction, reconciliation, synchronization scripts, and operational datasets in the separate sod-sync repository. Owl owns domain models, Fluent EF mappings, and code-first schema migrations.
