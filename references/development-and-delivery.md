@@ -21,9 +21,15 @@ Use the standard AddOptions<T>().Bind(configuration.GetSection(...)) in the owni
 ## تنظیمات و اجرای محلی
 
 - از providerهای استاندارد ASP.NET برای تنظیمات پایه، محیط، environment و args استفاده کن. بخش سفارشی options تایپ‌شده و اعتبارسنجی در نقطهٔ ثبت مناسب داشته باشد. URL، origin، اتصال و timeout از کانفیگ بیایند. اسرار را در User Secrets، محیط، فایل محلی یا secret store مقصد نگه دار.
-- نام runtime دیتابیس و کلید اتصال `OwlDb` است. `SodDb` نام مرجع تحلیل schema است. برای اجرای محلی، `.env.example` و دستورهای README را مبنا بگیر. Compose شامل SQL Server و RustFS است و ASP.NET ورودی مشترک Host و Next.js را ارائه می‌دهد. برای استفاده از Next Dev، طبق راهنمای جاری `dotnet run --project src/Host` را با اتصال محلی آماده اجرا کن.
+- کلید runtime اتصال `ConnectionStrings:OwlDb` است و نام دیتابیس از مقصد صریح کاربر می‌آید. وقتی مقصد `SodDb` اصلی است، میزبان و نام دیتابیس مؤثر پردازش Host را از خود SQL و readiness تأیید کن. در پیش‌نمایش محلی، دیتابیس و پورت جدا انتخاب کن. تنظیمات غیرمحرمانهٔ توسعه در `appsettings.Development.json` و اسرار در User Secrets یا provider امن باشند. تقدم environment و User Secrets را پیش از گزارش بررسی کن.
 - The owning module defines the schema through its Fluent EF mappings. Apply migrations with the same version of the Host using --migrate. Test fixtures apply the same Host migration and add sample data with EF. Configure the connection at the composition boundary.
 - Keep one executable Host Init, one model snapshot, and one Owl migration history before first release. Test installation on an empty database and rerun the same command to verify idempotency. Preserve published migrations and add forward Host migrations after release.
+
+## انتقال شاخه و تحویل
+
+- آخرین refهای واقعی `master` و شاخهٔ مبدأ را بگیر. delta اختصاصی شاخه را از merge base و commitهای مبدأ استخراج کن. اگر مرجع میانی لازم است، فقط از آن برای فهم مالکیت یا بازیابی رفتار لازم استفاده کن. migration منتشرشده و تغییرات ساختاری `master` مبنای ادغام‌اند.
+- در worktree جدا و روی شاخهٔ درخواستی rebase کن. در تعارض، پیاده‌سازی جاری را پایه قرار بده و رفتار مورد درخواست را با مدل و UI جاری پیاده کن. کد حذف‌شده، LocalDB hardcode، routeهای منسوخ، فایل‌های آزمایشی و تغییر مشترک بی‌ارتباط را در diff نهایی جا نده. شمار فایل و diff را نسبت به `master` و با درنظرگرفتن فایل تولیدی EF بررسی کن.
+- برای پیش‌نمایش چند اجرا، هر Host، Next و پایگاه داده را با نشانی مستقل و sample قابل استفاده بالا بیاور. خود مسیر و ورود را پس از راه‌اندازی بررسی کن. تست و preview را مستقل از سرویس‌های زنده نگه دار. برای دو اجرای هم‌زمان در مرورگر، hostname یا پروفایل مرورگر را هم جدا کن چون کوکی‌ها در محدودهٔ host هستند.
 
 ## فرمت بک‌اند و فرانت
 

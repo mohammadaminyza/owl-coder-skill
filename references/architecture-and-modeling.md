@@ -2,9 +2,17 @@
 
 ## Repository and Unit of Work
 
-In Owl, put each aggregate repository interface in the owning feature's Domain Services. The SQL implementation loads and stages collection changes. Application services and command handlers coordinate use cases, call aggregate behavior, and explicitly call CommitAsync through that module's Unit of Work. Keep writes and transaction mechanics in persistence and business rules in Domain. Use the existing transaction runner when the use case needs atomicity across SQL modules.
+برای Aggregate از `IRepository<TAggregate, TId, TScope>` جاری Owl استفاده کن. این قرارداد از `IUnitOfWork` ارث می‌برد. رابط ماژول در Domain Services همان قرارداد را به کار می‌گیرد و فقط عملیات دامنه‌ای لازم را اضافه می‌کند. قرارداد دوم برای write، تکرار Add/Get و runner عمومی روی Repository سطح API را بی‌دلیل بزرگ می‌کنند.
+
+خواندن و نوشتن سادهٔ Aggregate را با Repository، predicate و projection موجود انجام بده. Data Service زمانی مسئولیت دارد که join، aggregation، projection چندمنبعی یا query تخصصی در قرارداد generic جا نمی‌گیرد. Query Handler مستقیم SQL برای projection با یک مصرف‌کننده کافی است. از کلاس‌های Access برای پاس‌دادن فراخوانی، بررسی تکراری دسترسی یا پوشاندن Repository پرهیز کن.
+
+تراکنش و commit را طبق الگوی فعال owner نگه دار. در ماژول‌هایی که `ModulesKeepTransactionsBehindTypedCommandRepositories` از آن‌ها محافظت می‌کند، Application عملیات تایپ‌شدهٔ Repository مثل `InsertAsync` و `UpdateAsync` را صدا می‌زند. هنگامی که چند اثر مستقل باید اتمیک باشند از `ICommandTransaction<TCommand>` موجود در مرز command و ثبت متناظر آن استفاده کن. SQL retry و flush در Infrastructure با `SqlCommandRepositoryBase` و Unit of Work جاری انجام می‌شوند.
 
 OwlBaseDbContext is the common runtime base. The Host OwlDatabaseContext is for the consolidated migration. Declare physical schema and collation in the Fluent mappings. Keep reusable stateless domain functions in Utilities and typed domain values in ValueObjects. Define Owl access claims with the shared AccessClaim enum and stable codes. Keep roles and assignments in persistence. Drive UI visibility from effective permissions for the active organization and applicable scope, with authorization enforced at the server.
+
+نام فیلد یا ورودی خطا را از عضو واقعی با `nameof` بگیر، مانند `nameof(command.Actor)`. کد خطا، نام claim و قرارداد منتشرشده معنای پایدار دارند و با تغییر نام عضو خودکار عوض نمی‌شوند.
+
+سقف صرفاً فیزیکی متن مانند طول ستون در Fluent Mapping تعریف می‌شود. وقتی طول یا محتوای دلیل تغییر، یادداشت یا مقصد قاعدهٔ تجاری دارد، مرجع یکتای آن Value Object یا نوع واقعاً مالک متن است. Aggregate الزامی‌بودن متن در حالت مشخص و ارتباط آن با سایر فیلدها را می‌سنجد.
 
 Keep each feature’s endpoint, HTTP request and response types, and workers within its owning module. The Host registers modules at the composition root. Use module contracts for cross-module reads. Reuse the shared pagination default and the SQL client default. Name security time limits after the credential they govern, including the temporary tenant-validation token while signing in. Put business effects in named domain operations or event handlers and keep them out of SQL triggers.
 
@@ -53,6 +61,12 @@ Entity از مفهوم دامنه نام می‌گیرد، مثل `Organization`
 - وقتی قیمت قواعد خودش را دارد، `Price` را با مبلغ `decimal` و در صورت نیاز با ارز مدل کن. قاعدهٔ صفر، مقدار منفی، گردکردن و دقت را از رفتار تجاری استخراج کن. یک رکورد قیمت با شناسه، وضعیت و بازهٔ اعتبار می‌تواند Entity باشد و مبلغ آن Value Object باشد.
 - در EF نوع و دقت ستون، nullable بودن، کلید و schema واقعی را نگه دار. round trip مقدار و دادهٔ موجود را با SQL آزمایشی بررسی کن.
 
+### nullability و مالکیت اعتبارسنجی
+
+- شناسه، مقدار و enum معتبر را یک بار در Value Object یا هنگام ساخت ورودی تایپ‌شده بررسی کن. Aggregate رابطهٔ تاریخ شروع و پایان، تعلق به سازمان، تکراری‌بودن ردیف، وضعیت مجاز و اثر تغییر را بررسی می‌کند. بررسی مجدد تمام فیلدهای VO و زنجیرهٔ guardهای مشابه را جایگزین مدل دامنه نکن. مسیرهای `default` برای Value Type را در مرزی که واقعاً ممکن است وارد شوند پوشش بده.
+- برای هر nullable، حالت معتبر خالی‌بودن را نام ببر. اگر ایجاد رکورد همیشه زمان، کاربر یا شمارهٔ ثبت دارد، `CreatedAt`، `CreatedBy` یا شماره را از مسیر عادی مقداردهی و در مدل و SQL اجباری کن. برای پیش‌نویس شماره‌ندار یا تاریخچهٔ مهاجرت‌شده، خالی فقط در صورت سناریوی واقعی و مستند مجاز است. برای دادهٔ تاریخی گمشده تاریخ یا نویسندهٔ ساختگی تولید نکن.
+- Use Case برای تصمیم چندموجودیتی دادهٔ لازم را می‌گیرد و نتیجه یا استثنای دقیق را منتقل می‌کند. قواعد طول، مقدار، enum و تبدیل تاریخ را بین Request، Aggregate و دیتابیس چند بار دست‌نویس نکن.
+
 ### خطای نوع‌دار هنگام ساخت
 
 برای invariantهای ساخت Value Object از الگوی Octopus در `framework/Core/Domain/Exceptions` استفاده کن. `InvalidArgumentToCreateValueObjectException<ProductId, Guid>` نوع شناسه و نوع ورودی نامعتبر را مشخص می‌کند. `ValueObjectLengthExceededException<ProductCode>` طول دریافت‌شده و حد مجاز را به‌شکل property تایپ‌شده دارد. exception دامنه زیر `OwlDomainException` کد ثابت دارد و دادهٔ داخلی فقط به لایهٔ لازم داده می‌شود. رفتار HTTP در [مرجع HTTP](http-and-client.md) آمده است.
@@ -61,7 +75,7 @@ Entity از مفهوم دامنه نام می‌گیرد، مثل `Organization`
 
 برای `Status` و `Type` با مجموعهٔ بسته enum دامنه بساز. اعضا `PascalCase` و معنادار باشند. `ProductStatus`، `ProductType`، `PriceType` و `ProductPriceStatus.NeedsReview` نمونه‌اند. `ProductStatus` و `ProductType` در `Catalog/Core/Domain/Products/Enums` هستند. مصرف این نوع‌ها توسط مدل قرارداد دلیل انتقالشان به Framework نیست. enum تنها وقتی در Framework تعریف می‌شود که معنا و مقادیرش در چند ماژول واقعاً مشترک باشد. نام و مجموعهٔ مقادیر را با SQL و داده‌های فعلی تطبیق بده. نمایش ذخیره‌شده یا wire را در mapper نگه دار، مانند `needs_review` برای `NeedsReview` در `SqlEnumConverter<TEnum>`. برای قیدهای بسته و دادهٔ باز مثل MIME، نوع متناسب با قرارداد را انتخاب کن.
 
-فرایند روی enum تصمیم می‌گیرد و Aggregate انتقال‌های معتبر را با عملیات نام‌دار اعمال می‌کند. در مثال سفارش، `Order.Approve()` انتقال `Submitted → Approved` را انجام می‌دهد و سفارش `Draft` با نتیجهٔ مشخص رد می‌شود. هر حالت تعریف‌شده، انتقال مجاز و رد معنادار به ماتریس تست برسد.
+Aggregate انتقال معتبر را با عملیات نام‌دار اعمال می‌کند. مسیر کارتابل و ترتیب تأییدکننده در تنظیمات Workflow هر سازمان تعریف می‌شود. حالت ذاتی Aggregate مانند پیش‌نویس، ثبت قطعی یا عملیات انجام‌شده همچنان قاعدهٔ دامنه دارد. [مرجع گردش کار](domain-boundaries-and-workflows.md)
 
 ## نگاشت EF و ثبت لایه‌ها
 
@@ -73,15 +87,13 @@ Entity از مفهوم دامنه نام می‌گیرد، مثل `Organization`
 
 For Owl integration events, use the stable concrete event type and persist the event ID and delivery status. Keep event version fields out of the payload and Outbox. Record policy revisions as business data on workflow documents. OrganizationId determines the tenant configuration scope. Preserve the business operations and invariants from the module process reference while making supported policy choices configurable.
 
-Domain Event داخلی از تغییر معتبر Aggregate می‌آید. قرارداد Integration Event در `framework/Core/Contract/Events` تعریف می‌شود. هندلر مصرف در `Core/Application/IntegrationEvents/<Feature>` ماژول مصرف‌کننده و Domain Event در `Core/Domain/<Feature>/Events` ماژول مالک قرار می‌گیرند. اگر تحویل قابل‌تکرار لازم است، تغییر داده و ثبت پیام Outbox را در یک commit انجام بده. Worker بعد از commit تحویل می‌دهد. پایداری `EventId`، کنترل مصرف دوباره، rollback و retry قابل بررسی باشند. نام رویداد از نسخهٔ مسیر HTTP تأثیر نمی‌گیرد. تغییر نام پیام ذخیره‌شده، شناسه و داده و وضعیت تحویل را حفظ کند.
+Domain Event داخلی از تغییر معتبر Aggregate می‌آید. قرارداد Integration Event در `framework/Core/Contract/Events` تعریف می‌شود. هندلر مصرف در `Core/Application/IntegrationEvents/<Feature>` ماژول مصرف‌کننده و Domain Event در `Core/Domain/<Feature>/Events` ماژول مالک قرار می‌گیرند. اگر تحویل قابل‌تکرار لازم است، تغییر داده و ثبت پیام Outbox را در یک commit انجام بده. Worker بعد از commit تحویل می‌دهد. پایداری `EventId`، کنترل مصرف دوباره، rollback و retry قابل بررسی باشند. نام رویداد از نسخهٔ مسیر HTTP تأثیر نمی‌گیرد. تغییر نام پیام ذخیره‌شده، شناسه و داده و وضعیت تحویل را حفظ کند. رویداد انتقال مأموریت یا سایر تغییرات Aggregate یک Domain Event است. جدول جداگانهٔ رویداد هر قابلیت و `EventNumber` ساختگی را از روی نام رویداد اضافه نکن. تاریخچهٔ کسب‌وکار فقط وقتی مدل ذخیرهٔ مستقل می‌گیرد که کاربر آن را به‌عنوان دادهٔ خواندنی لازم دارد. [مرجع داده](database-and-file-migration.md)
 
 منابع Owl در checkout فعال شامل `docs/architecture.md`، `src/Enterprise/Core`، `src/Catalog/Infrastructure/SqlServer/Products/Queries` و `framework/Infrastructure/SqlServer` هستند.
 
 ## ERP Code First
 
-Keep warehouse locations, warehouse layouts, warehouse workflows, and stock operations in the Owl Inventory module. Warehouse is a domain concept inside Inventory.
-
-For the Pegah ERP schema owned by Owl, use the owning Owl domain model and Fluent mappings as the Code First source. Inventory owns warehouse locations, layouts, workflows and stock operations, including the Warehouse domain concept. Change the model first, then generate and verify the EF migration against the approved read-only catalog. Before the first Owl deployment, consolidate the approved schema into one executable Host Init migration and a single Host snapshot and history. Apply it with one Host --migrate invocation on an empty database. Guard existing databases against applying Init when they lack recognized Host history. After release, preserve published migration IDs and content and add forward migrations in Host. This rule governs Owl-owned ERP schema. AIQ-owned databases retain their own deployment paths.
+شِمای ERP متعلق به Owl از مدل Domain، نگاشت Fluent و migrationهای Host ساخته می‌شود. برای مالکیت مراکز، انبار و عملیات توزیع به [مرزبندی ERP](domain-boundaries-and-workflows.md) و برای baseline، ارتقا و تطبیق داده به [مرجع داده و مهاجرت](database-and-file-migration.md) رجوع کن.
 
 Use explicit Identity account-to-organization membership rows for the Owl ERP company selector and session validation. The account is independent from an organization. The membership key combines UserId and OrganizationId, and the organization is a typed reference into Enterprise. Deleting a membership invalidates access to that organization.
 
