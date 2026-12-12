@@ -2,21 +2,27 @@
 
 ## Repository and Unit of Work
 
-برای Aggregate از `IRepository<TAggregate, TId, TScope>` جاری Owl استفاده کن. این قرارداد از `IUnitOfWork` ارث می‌برد. رابط ماژول در Domain Services همان قرارداد را به کار می‌گیرد و فقط عملیات دامنه‌ای لازم را اضافه می‌کند. قرارداد دوم برای write، تکرار Add/Get و runner عمومی روی Repository سطح API را بی‌دلیل بزرگ می‌کنند.
+برای Aggregate از `IRepository<TAggregate, TId, TScope>` جاری Owl استفاده کن. این قرارداد از `IUnitOfWork` ارث می‌برد. رابط ماژول در Domain Services همان قرارداد را به کار می‌گیرد و فقط عملیات دامنه‌ای لازم را اضافه می‌کند. قرارداد دوم برای write و تکرار Add/Get سطح API را بی‌دلیل بزرگ می‌کنند.
 
 خواندن و نوشتن سادهٔ Aggregate را با Repository، predicate و projection موجود انجام بده. Data Service زمانی مسئولیت دارد که join، aggregation، projection چندمنبعی یا query تخصصی در قرارداد generic جا نمی‌گیرد. Query Handler مستقیم SQL برای projection با یک مصرف‌کننده کافی است. از کلاس‌های Access برای پاس‌دادن فراخوانی، بررسی تکراری دسترسی یا پوشاندن Repository پرهیز کن.
 
-تراکنش و commit را طبق الگوی فعال owner نگه دار. در ماژول‌هایی که `ModulesKeepTransactionsBehindTypedCommandRepositories` از آن‌ها محافظت می‌کند، Application عملیات تایپ‌شدهٔ Repository مثل `InsertAsync` و `UpdateAsync` را صدا می‌زند. هنگامی که چند اثر مستقل باید اتمیک باشند از `ICommandTransaction<TCommand>` موجود در مرز command و ثبت متناظر آن استفاده کن. SQL retry و flush در Infrastructure با `SqlCommandRepositoryBase` و Unit of Work جاری انجام می‌شوند.
+در Owl مسیر هر Use Case را مستقیم نگه دار. هندلر Aggregate را می‌سازد یا در محدودهٔ مالک می‌خواند، رفتار دامنه را صدا می‌زند، تغییر را با InsertAsync، UpdateAsync یا DeleteAsync روی Repository ثبت می‌کند و سپس CommitAsync را از همان Repository که از IUnitOfWork ارث می‌برد فراخوانی می‌کند. در یک واحد کار مشترک پس از همهٔ تغییرات یک بار commit کن. برای خواندن، رد اعتبارسنجی یا بازگشت بدون تغییر commit نکن. Repository به‌صورت پنهانی ذخیره نمی‌کند و callbackهایی مانند afterSave، validate و change از هندلر نمی‌گیرد. گام بعدی مثل ارسال فایل را به ترتیب روشن در هندلر بنویس. کلاس پایهٔ Repository در EF از SqlUnitOfWork ارث می‌برد. برای چند اثر اتمیک یا بررسی وابسته به هم‌زمانی از RunInTransactionAsync همان Repository استفاده کن. نام یک Command، اسمبلی یا کلید متنی نباید تعیین کند کدام واحد کار اجرا می‌شود. برای ماژول فاقد رفتار اختصاصی کلاس واسط UnitOfWork نساز. retry و جزئیات EF در Infrastructure می‌مانند. با خواندن از scope مستقل، ماندگاری بعد از commit و rollback هنگام شکست را بررسی کن. از افزودن لایه و واسطی که فقط فراخوانی را عبور می‌دهد دوری کن.
+
+در Owl برای نقض قاعده، Exception مشخص دامنه را با پیام خوانا و فقط پارامترهای معنادار پرتاب کن. ساختن شرط همیشه نادرست با `validation.Require(false, ...)` و برگرداندن خطای دستی در endpoint را حذف کن. Host پاسخ HTTP را می‌سازد و اطلاعات حساس را بازنمی‌گرداند. در ثبت HTTP نام ماژول را با nameof از فضای نام مالک بگیر و مسیر منتشرشده را ثابت نگه دار.
+
+نام منطقهٔ جغرافیایی را به زبان محلی همان منطقه در دادهٔ مرجع ذخیره کن. زبان رابط کاربر نباید نام ذخیره‌شده را بازنویسی کند. در منطقهٔ چندزبانه، اولویت و رفتار نبود نام معتبر را مستند کن و شناسه و روابط قبلی را حفظ کن.
 
 OwlBaseDbContext is the common runtime base. The Host OwlDatabaseContext is for the consolidated migration. Declare physical schema and collation in the Fluent mappings. Keep reusable stateless domain functions in Utilities and typed domain values in ValueObjects. Define Owl access claims with the shared AccessClaim enum and stable codes. Keep roles and assignments in persistence. Drive UI visibility from effective permissions for the active organization and applicable scope, with authorization enforced at the server.
 
-نام فیلد یا ورودی خطا را از عضو واقعی با `nameof` بگیر، مانند `nameof(command.Actor)`. کد خطا، نام claim و قرارداد منتشرشده معنای پایدار دارند و با تغییر نام عضو خودکار عوض نمی‌شوند.
+نام فیلد یا ورودی خطا را از عضو واقعی با `nameof` بگیر، مانند `nameof(command.Actor)`. نام claim و قرارداد منتشرشده معنای مستقل و پایدار دارند.
 
 سقف صرفاً فیزیکی متن مانند طول ستون در Fluent Mapping تعریف می‌شود. وقتی طول یا محتوای دلیل تغییر، یادداشت یا مقصد قاعدهٔ تجاری دارد، مرجع یکتای آن Value Object یا نوع واقعاً مالک متن است. Aggregate الزامی‌بودن متن در حالت مشخص و ارتباط آن با سایر فیلدها را می‌سنجد.
 
 Keep each feature’s endpoint, HTTP request and response types, and workers within its owning module. The Host registers modules at the composition root. Use module contracts for cross-module reads. Reuse the shared pagination default and the SQL client default. Name security time limits after the credential they govern, including the temporary tenant-validation token while signing in. Put business effects in named domain operations or event handlers and keep them out of SQL triggers.
 
 ## ساختار و مالکیت
+
+Enterprise مالک Aggregate نشانی، ثبت، ویرایش، جست‌وجو و مجوز مستقل نشانی است. Geography مرجع سلسله‌مراتب کشور، استان، شهرستان و سکونتگاه است. Warehouse نشانی را با `AddressId` ارجاع می‌دهد و قواعد پذیرش نشانی برای انبار را در مرز خودش نگه می‌دارد. نام یا claim انبار در Handler ثبت نشانی Enterprise جایی ندارد. Catalog مالک مشخصات محصول و بسته‌بندی است. مضرب فروش یک سیاست مستقل ماژول فروش است که محصول را با شناسه ارجاع می‌دهد.
 
 | محل | مسئولیت |
 | --- | --- |
@@ -69,7 +75,9 @@ Entity از مفهوم دامنه نام می‌گیرد، مثل `Organization`
 
 ### خطای نوع‌دار هنگام ساخت
 
-برای invariantهای ساخت Value Object از الگوی Octopus در `framework/Core/Domain/Exceptions` استفاده کن. `InvalidArgumentToCreateValueObjectException<ProductId, Guid>` نوع شناسه و نوع ورودی نامعتبر را مشخص می‌کند. `ValueObjectLengthExceededException<ProductCode>` طول دریافت‌شده و حد مجاز را به‌شکل property تایپ‌شده دارد. exception دامنه زیر `OwlDomainException` کد ثابت دارد و دادهٔ داخلی فقط به لایهٔ لازم داده می‌شود. رفتار HTTP در [مرجع HTTP](http-and-client.md) آمده است.
+برای خطاهایی مثل کد سازمان تکراری، نام کاربری اشغال‌شده و استفادهٔ دوباره از درخواست، Exception مستقل تعریف کن. تشخیص نوع خطا با خود نوع است. وقتی پیام به دادهٔ زمینه‌ای نیاز ندارد، سازندهٔ concrete پارامتری نمی‌گیرد و فراخواننده دلیل قراردادی مانند request_already_used پاس نمی‌دهد. Currency فیلد نوع‌دار و اجباری سازمان است و در ثبت و تنظیمات سازمان تعیین می‌شود.
+
+برای invariantهای ساخت Value Object از الگوی Octopus در `framework/Core/Domain/Exceptions` استفاده کن. `InvalidArgumentToCreateValueObjectException<ProductId, Guid>` نوع شناسه و نوع ورودی نامعتبر را مشخص می‌کند. `ValueObjectLengthExceededException<ProductCode>` طول دریافت‌شده و حد مجاز را به‌شکل property تایپ‌شده دارد. برای Exception دامنه از قالب ثابت و خوانا، مانند `Customer not found, customerId: '{customerId}'`، و آرگومان تایپ‌شدهٔ جدا استفاده کن. هر placeholder یک نام معنادار دارد و به آرگومان متناظر متصل است. رشتهٔ نقطه‌دار یا پیام ازپیش ترکیب‌شده به کلاس پایه نده. رفتار HTTP در [مرجع HTTP](http-and-client.md) آمده است.
 
 ## enum و انتقال وضعیت
 

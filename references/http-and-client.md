@@ -2,17 +2,17 @@
 
 ## Request binding
 
-Use typed Request and Response models. Bind simple query parameters by their names and build the Request in the endpoint. Use PagedRequest and PagedResponse<T> for HTTP pagination and PaginationFilter and PagedData<T> for the query. Use RequestValidation at the HTTP boundary, deriving field names from request members. Define each validation rule once. Keep the published parameter and problem names stable.
+Use typed Request and Response models. Bind simple query parameters by their names and build the Request in the endpoint. Use PagedRequest and PagedResponse<T> for HTTP pagination and PaginationFilter and PagedData<T> for the query. Collect independent binding errors at the HTTP boundary. Use typed exceptions for failed rules and map them centrally in the host. Define each validation rule once. Keep the published parameter and problem names stable.
 
 ## مسیر و قرارداد
 
-- Host گروه عمومی را با نسخهٔ مسیر ثبت می‌کند. مسیر جاری Owl `/api/v1` است و ماژول مسیر نسبی مانند `/identity` را map می‌کند. ClientApp، OpenAPI، `Location`، مستند و Postman را روی مسیر عمومی نسخه‌دار هماهنگ کن. نمونه `POST /api/v1/identity/sign-in` است.
+- Host نسخهٔ عمومی `/api/v1` را ثبت می‌کند. در `ServiceCollectionExtensions` هر ماژول، نام ماژول را با `nameof(Owl.Fulfillment)` یا فضای نام مالک همان ماژول به `AddHttpModule` بده. تبدیل به kebab-case در فریم‌ورک انجام می‌شود. برای نام چندبخشی مسیر و بررسی فعال بودن ماژول را با هم تست کن. هر endpoint فقط مسیر نسبی feature را با متد ایستای `Map` تعریف کند. ویژگی `public string Module =>` در کلاس endpoint جایی ندارد. ClientApp، OpenAPI، `Location`، مستند و Postman را روی مسیر عمومی نسخه‌دار هماهنگ کن. نمونه `POST /api/v1/identity/sign-in` است.
 - تغییر سازگار قرارداد یا پیاده‌سازی در نسخهٔ جاری می‌ماند. برای تغییر ناسازگار، برنامهٔ انتقال مصرف‌کنندگان فعلی و گروه نسخهٔ جدید مانند `/api/v2` را مشخص کن. health check و سند OpenAPI مسیرهای استقرار خودشان را دارند.
 - مدل HTTP در `Presentation/Http/<Feature>/Models` است. نام ورودی را با `<Verb><AggregateSingular>Request` بساز و ترتیب واژه‌های نام Query و Handler را حفظ کن. مسیر نمونهٔ Catalog چنین است: `GetProductRequest` → `GetProductItemsByFilterQuery` → `PagedData<ProductItemModel>` → `PagedResponse<ProductItemResponse>`. `PaginationFilter`، sort و direction را در مرز اعتبارسنجی کن. شمارش، فیلتر، ترتیب پایدار و صفحه باید روی مجموعهٔ مجاز یکسان اعمال شوند. [نام‌گذاری فایل‌ها](architecture-and-modeling.md)
 - نسخهٔ رکورد برای قابلیتی که به هم‌زمانی خوش‌بینانه نیاز دارد تعریف می‌شود. در Blog آموزشی، `version` در JSON است و PUT یا DELETE از `If-Match` استفاده می‌کند. نسخهٔ قدیمی `412`، هدر غایب `428` و قالب نامعتبر `400` می‌گیرند. نسخهٔ URL، نسخهٔ رکورد، نام قرارداد رویداد و migration داده مسئولیت‌های مستقل دارند. [نمونهٔ Blog](blog-example.md)
-- خطای مورد انتظار نتیجهٔ تایپ‌شده با status درست، `ValidationProblem` یا `ProblemDetails` و کد پایدار دارد. فرانت متن کاربر را تعیین می‌کند. Exceptionهای غیرمنتظره در مرز Host رسیدگی می‌شوند. `CancellationToken` از HTTP تا Query یا SQL عبور کند و لغو واقعی سمت کلاینت از middleware موجود عبور کند.
+- اعتبارسنجی شکل درخواست در `ValidationProblem` از نام JSON فیلد و جملهٔ خوانا استفاده می‌کند. نقض قاعدهٔ کسب‌وکار با Exception نوع‌دار ماژول مالک بیان شود و Host وضعیت HTTP آن را تعیین کند. فرانت برای بازخورد محلی از وضعیت یا نام فیلد استفاده می‌کند. Exceptionهای غیرمنتظره در مرز Host رسیدگی می‌شوند. `CancellationToken` از HTTP تا Query یا SQL عبور کند و لغو واقعی سمت کلاینت از middleware موجود عبور کند.
 
-`OwlDomainExceptionHandler` در مرز ارائه، `OwlDomainException` را به `400 ProblemDetails` با کد پایدار تبدیل می‌کند. دو نمونه `domain.value_object.invalid` و `domain.value_object.too_long` هستند. داده‌های exception و جزئیات فنی در لایهٔ داخلی می‌مانند و نگاشت خطاهای حق دسترسی یا هم‌زمانی طبق قرارداد همان عملیات انجام می‌شود.
+`OwlDomainExceptionHandler` خلاصهٔ خوانای خطا را با وضعیت مناسب در `ProblemDetails` برمی‌گرداند. پیام فنی و مقادیر Exception داخل سرویس می‌مانند. کلید نقطه‌دار یا نام ترجمه را به‌عنوان پیام اعتبارسنجی، پیام Exception یا کد جایگزین در پاسخ خطا اضافه نکن. وضعیت دسترسی و هم‌زمانی طبق قرارداد عملیات تعیین می‌شود.
 
 ## هویت و سازمان
 
