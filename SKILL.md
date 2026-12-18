@@ -19,9 +19,9 @@ description: Design, develop, debug, review, test, and deliver features in the O
 | کار | مرجع |
 | --- | --- |
 | مالکیت، Repository و Unit of Work، Typed ID، قواعد و رویداد دامنه | [معماری و مدل‌سازی](references/architecture-and-modeling.md) |
-| مرزبندی ERP، سازمان و مراکز، مسیر تأیید و مجوز ماژول | [مرزبندی و گردش کار](references/domain-boundaries-and-workflows.md) |
+| مرزبندی ERP، موجودی و قیمت، سازمان و مراکز، مسیر تأیید و مجوز ماژول | [مرزبندی و گردش کار](references/domain-boundaries-and-workflows.md) |
 | Route، قرارداد HTTP، هویت و ساخت صفحه از کامپوننت مشترک | [HTTP و ClientApp](references/http-and-client.md) |
-| جست‌وجو، جدول، تقویم، نقشه، بوم رسم و درخت تصمیم | [کامپوننت‌های تعاملی](references/interactive-components.md) |
+| انتخاب‌گر مشترک، مرحله‌بندی فرم، فیلتر جدول، تقویم، نقشه، بوم رسم و درخت تصمیم | [کامپوننت‌های تعاملی](references/interactive-components.md) |
 | Code First، تطبیق SodDb و انتقال پیوست به RustFS | [داده و مهاجرت](references/database-and-file-migration.md) |
 | اجرای محلی، فرمت، Git و استقرار | [توسعه و تحویل](references/development-and-delivery.md) |
 | ماتریس سناریو، Unit، Integration، HTTP، E2E و کارایی | [تست و اعتبارسنجی](references/verification.md) |
