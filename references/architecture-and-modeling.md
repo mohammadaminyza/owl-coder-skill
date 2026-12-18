@@ -4,7 +4,7 @@
 
 برای Aggregate از `IRepository<TAggregate, TId, TScope>` جاری Owl استفاده کن. این قرارداد از `IUnitOfWork` ارث می‌برد. رابط ماژول در Domain Services همان قرارداد را به کار می‌گیرد و فقط عملیات دامنه‌ای لازم را اضافه می‌کند. قرارداد دوم برای write و تکرار Add/Get سطح API را بی‌دلیل بزرگ می‌کنند.
 
-خواندن و نوشتن سادهٔ Aggregate را با Repository، predicate و projection موجود انجام بده. Data Service زمانی مسئولیت دارد که join، aggregation، projection چندمنبعی یا query تخصصی در قرارداد generic جا نمی‌گیرد. Query Handler مستقیم SQL برای projection با یک مصرف‌کننده کافی است. از کلاس‌های Access برای پاس‌دادن فراخوانی، بررسی تکراری دسترسی یا پوشاندن Repository پرهیز کن.
+خواندن و نوشتن سادهٔ Aggregate را با Repository، predicate و projection موجود انجام بده. Data Service زمانی مسئولیت دارد که join، aggregation، projection چندمنبعی یا query تخصصی در قرارداد generic جا نمی‌گیرد. همهٔ هندلرهای Command و Query در Core/Application ماژول قرار می‌گیرند. Use Case و Application Service حتی برای یک projection ساده هرگز DbContext، DbSet، IQueryable، EF یا SQL را مستقیم مصرف نمی‌کنند. قرارداد خواندن تخصصی را در Core/Contract و پیاده‌سازی آن را زیر Infrastructure/SqlServer در همان feature قرار بده. این مرز را برای همهٔ کلاس‌های پیاده‌کنندهٔ رابط‌های هندلر، مستقل از نام فایل، با آزمون معماری کنترل کن. از کلاس‌های Access برای پاس‌دادن فراخوانی، بررسی تکراری دسترسی یا پوشاندن Repository پرهیز کن.
 
 در Owl در مرز ورودی HTTP ابتدا فاصله‌های ابتدا و انتهای مقادیر متنی را با Trim حذف کن و ارقام فارسی و عربی را به ASCII تبدیل کن. Middleware فقط ترتیب اجرا را مدیریت کند. قواعد یکدست‌سازی متن را در یک محل نگه دار و فاصله‌های میانی را حفظ کن. مسیر را پیش از تطبیق قیدهای مسیریابی و مقدارهای Query، فرم و JSON را قبل از binding یکدست کن. نام فیلد، رمز، توکن، امضا، کلید دسترسی و محتوای فایل را عوض نکن. منطق تبدیل را در Value Object، Entity و Use Case تکرار نکن. قواعد اعتبارسنجی کسب‌وکار در دامنه می‌مانند. در Owl برای مفاهیم دامنه مثل نام و نام خانوادگی از Value Object استفاده کن. قاعده و حد طول هر مفهوم را یک بار در همان نوع تعریف کن. برای پیکربندی EF و مرزهای ورودی و آزمون از همان MaxLength بخوان. از عدد ثابت در Aggregate و helper عمومی با طول و نام فیلد به‌عنوان ورودی پرهیز کن. با درخواست دارای ارقام ترکیبی، مقادیر تکراری، JSON تو‌در‌تو و فایل، رفتار واقعی را آزمایش کن.
 
@@ -35,12 +35,12 @@ Enterprise مالک Aggregate نشانی، ثبت، ویرایش، جست‌وج
 | `framework/Core/Domain/ValueObjects` | همهٔ Typed IDها، هرکدام یک فایل و یک تعریف در namespace `Owl.Framework.Core.Domain.ValueObjects`. |
 | `framework/Core/Domain/Enums` | enum با معنای مشترک واقعی میان ماژول‌ها. |
 | `framework/Core/Contract/Events` | تعریف قراردادهای Integration Event و building block رویداد عمومی. |
-| `src/<Module>/Infrastructure/SqlServer` | Keep entity mappings and query handlers in their owning feature. Put SQL projections under <Feature>/Models. The deployment migration lives in Host. |
+| `src/<Module>/Infrastructure/SqlServer` | Keep EF mappings, SQL repositories and specialized read implementations in their owning feature. Put SQL projections under <Feature>/Models. The deployment migration lives in Host. |
 | `src/<Module>/Presentation/Http/<Feature>` | گروه `IHttpEndpoints` مستقیم زیر feature و Request/Response زیر `<Feature>/Models`. تنظیمات HTTP در `Http/Configurations/Options` قرار می‌گیرند. |
 
 ماژول از مسئولیت تجاری، چرخهٔ عمر و مالکیت داده می‌آید. `Core` در schema مبدأ یک نام دیتابیس است و در ساختار کد محل لایه‌های مرکزی ماژول. Enterprise مالک دادهٔ سازمان و Identity مالک قواعد ورود، مجوز و نشست است. Catalog و Identity برای محدودهٔ سازمان همان `OrganizationId` تعریف‌شده در Framework را مصرف می‌کنند. API و قرارداد ماژول مالک مرز ارتباط بین ماژول‌هاست. DbContext و جزئیات EF در ماژول خودش باقی می‌ماند.
 
-- **KISS و YAGNI.** فقط لایه یا abstraction دارای مسئولیت واقعی را بساز. اگر Query فقط خواندن و projection SQL است، یک handler در Infrastructure ماژول داده کافی است. `GetProductItemsByFilterQueryHandler` در `Infrastructure/SqlServer/Products/Queries` نمونهٔ موجود است.
+- **KISS و YAGNI.** فقط لایه یا abstraction دارای مسئولیت واقعی را بساز. برای نمونه، `GetProductItemsByFilterQueryHandler` قرارداد `IProductDataService` را مصرف می‌کند. کنترل‌های الزامی وجود و تعلق رکورد را در Rule نام‌دار متناسب با دامنه و با Repository تایپ‌شده اعتبارسنجی کن. مجوز دسترسی را مستقل نگه دار. مورد ناموجود و مورد خارج از سازمان باید پاسخ یکسانی بدهند. سابقهٔ خالی برای رکورد معتبر مجاز است.
 - **DRY و SOLID.** یک قاعده یک مالک دارد. هر نوع مسئولیت روشن و هر رابط سطح مورد نیاز مصرف‌کننده را دارد. پیاده‌سازی‌های جایگزین رفتار قرارداد را حفظ می‌کنند. توسعهٔ رفتار در نقطهٔ طبیعی مدل یا قرارداد رخ می‌دهد. وابستگی فنی به سمت قرارداد مناسب جهت دارد.
 - `Entity<TId>`، `AggregateRoot<TId>`، Domain Event، Repository و Unit of Work را جایی به کار ببر که هویت، invariant، تغییر وضعیت یا تراکنش نیازش را روشن می‌کند.
 
@@ -99,7 +99,7 @@ For Owl integration events, use the stable concrete event type and persist the e
 
 Domain Event داخلی از تغییر معتبر Aggregate می‌آید. قرارداد Integration Event در `framework/Core/Contract/Events` تعریف می‌شود. هندلر مصرف در `Core/Application/IntegrationEvents/<Feature>` ماژول مصرف‌کننده و Domain Event در `Core/Domain/<Feature>/Events` ماژول مالک قرار می‌گیرند. اگر تحویل قابل‌تکرار لازم است، تغییر داده و ثبت پیام Outbox را در یک commit انجام بده. Worker بعد از commit تحویل می‌دهد. پایداری `EventId`، کنترل مصرف دوباره، rollback و retry قابل بررسی باشند. نام رویداد از نسخهٔ مسیر HTTP تأثیر نمی‌گیرد. تغییر نام پیام ذخیره‌شده، شناسه و داده و وضعیت تحویل را حفظ کند. رویداد انتقال مأموریت یا سایر تغییرات Aggregate یک Domain Event است. جدول جداگانهٔ رویداد هر قابلیت و `EventNumber` ساختگی را از روی نام رویداد اضافه نکن. تاریخچهٔ کسب‌وکار فقط وقتی مدل ذخیرهٔ مستقل می‌گیرد که کاربر آن را به‌عنوان دادهٔ خواندنی لازم دارد. [مرجع داده](database-and-file-migration.md)
 
-منابع Owl در checkout فعال شامل `docs/architecture.md`، `src/Enterprise/Core`، `src/Catalog/Infrastructure/SqlServer/Products/Queries` و `framework/Infrastructure/SqlServer` هستند.
+منابع Owl در checkout فعال شامل `docs/architecture.md`، `src/Enterprise/Core`، `src/Catalog/Core/Application/Products/Queries` و `framework/Infrastructure/SqlServer` هستند.
 
 ## ERP Code First
 
@@ -157,3 +157,5 @@ For Owl ERP, keep customer-data extraction, reconciliation, synchronization scri
 - یکسانی موضوع برای ادغام کافی نیست. مالک تضمین، چرخهٔ عمر و مرز همزمانی را بررسی کن. Stock مالک رزرو خودش است. InvoiceSeries به چند فاکتور شماره می‌دهد و توالی مستقل دارد.
 - هرجا باید واقعیت زمان ثبت سند حفظ شود، داده‌های مرتبط را در مدل مشخص مثل CustomerInfo، SellerInfo یا ProductInfo با نام خاصیت Customer، Seller یا Product قرار بده. این قاعده در همهٔ ماژول‌هاست. شناسهٔ مرجع و فیلدهای لازم برای جست‌وجو را حفظ کن. برای دادهٔ زنده کپی نساز. اصطلاح Snapshot را برای کاربرد فنی واقعی مانند EF ModelSnapshot نگه دار. نام قدیمی ستون را در نگاشت سازگار نگه دار و ثبات سند بعد از تغییر مرجع را تست کن.
 - تغییرات وضعیت را در ریشهٔ مالک با کاربر و زمان ثبت کن. تکرار همان وضعیت نباید تاریخچهٔ جعلی بسازد. نمایش مشترک را برای داده‌های هم‌معنا به کار ببر و قبل از خواندن تاریخچه، دسترسی به همان رکورد و سازمان را کنترل کن.
+
+گزارش‌های موقت پیشرفت و بازبینی را در مستندات پایدار پروژه ثبت نکن. یادداشت‌های تغییرات در صورت درخواست در `docs/changes/` قرار می‌گیرند.
