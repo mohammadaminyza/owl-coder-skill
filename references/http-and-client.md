@@ -36,9 +36,9 @@ The Host owns `/api/v1`. In each module's `ServiceCollectionExtensions`, pass it
 
 Keep compatible changes on the current version. For a breaking change identify the migration path for existing consumers and the new group, for example `/api/v2`. Health and OpenAPI documents have their own deployment paths.
 
-Use domain enums for all statuses and closed choices, including two-state lifecycles. Never introduce a parallel list of string or integer constants. The member reference `nameof(Brand.Name)` identifies a field. It cannot express a domain status. Keep user input as data. Resolve labels, validation messages and display text through the request locale and existing translation resources. See `src/Host/ClientApp/app/i18n/messages.ts` and `src/Host/ClientApp/app/i18n/purchase-messages.ts`. The Host maps typed errors to public contracts. Avoid hard-coded display text and preserve external keys at their single owning boundary.
+Use domain enums for all statuses and closed choices, including two-state lifecycles. Never introduce a parallel list of string or integer constants. The member reference `nameof(Brand.Name)` identifies a field. It cannot express a domain status. Keep user input as data. Resolve labels, validation messages and display text in Next.js through the selected client locale and translation resources. See `src/Host/ClientApp/app/i18n/messages.ts` and `src/Host/ClientApp/app/i18n/purchase-messages.ts`. The Host maps typed errors to public contracts. Avoid hard-coded display text and preserve external keys at their single owning boundary.
 
-Follow the Octopus principle of configuring enum handling at HTTP registration. Octopus uses controller JSON options. Owl Minimal APIs use `ConfigureHttpJsonOptions`. Use the existing `AddOwlHttpJson` registration once. The central policy is equivalent to the following example.
+Octopus configures controller JSON through `AddControllers().AddJsonOptions(...)`. The exception middleware handles failures. In Owl register `AddOwlHttpJson()` once on the Host. It uses `ConfigureHttpJsonOptions` with the existing `OwlJson.Enums` policy. The following shows the policy for reference. Do not register a second converter.
 
 ```csharp
 services.ConfigureHttpJsonOptions(options =>
@@ -48,9 +48,29 @@ services.ConfigureHttpJsonOptions(options =>
 
 Use the shared converter when it already exists. No body-rewriting middleware is needed for enum binding. All supported enums automatically use snake_case strings for requests and responses. Reject numbers, numeric strings and unknown names. Never decorate individual enums or properties with `JsonConverter` or `JsonStringEnumMemberName`. Avoid custom per-type converters for compound workflow identifiers. A combined workflow code is a boundary representation of a typed domain key. Parse it in the request mapper and expose its canonical value in the response. Carry typed values internally. Preserve existing persisted JSON and test both directions, including reviewer and condition field names. Keep permission-only fields internal and expose a dedicated HTTP response. Avoid `JsonIgnore` on domain models to shape an API.
 
+## Automatic request validation
+
+Use `services.AddValidation()` in the Host and in each HTTP project that declares endpoint request models. The .NET validation generator discovers types in the assembly containing the registration. A Host-only registration can silently miss a module. Verify this with a request that binds successfully but fails a constraint in that module.
+
+```csharp
+public sealed record PublishWarehouseTransferPolicyRequest(
+    [property: Range(1, int.MaxValue)] int ExpectedRevision, bool Enabled,
+    long? ApprovalQuantity, bool AllowPartialReceipt)
+{
+    public required WarehouseTransferRoute Route { get; init; }
+    public required WarehouseTransferApproval Approval { get; init; }
+}
+```
+
+- JSON requires explicit presence for mandatory enums. Use `required` even when zero is a valid member. Make genuinely optional values nullable. Pass the bound values to the command. Avoid string switches, per-field parsing, parallel enum lists and manual formatting in response models.
+- Use data annotations for simple transport constraints. For related fields use `IValidatableObject` on the request, as in `CreateProductionPlanRequest`. Return member paths with `nameof`. ASP.NET invokes validation before dispatch. Never call `request.Validate()` or `ThrowIfInvalid()` inside an endpoint. For embedded JSON in a multipart field, the shared reader deserializes with the same options and validates once because the nested object bypasses HTTP binding.
+- JSON options do not bind query strings. Use `QueryEnum<TEnum>` for a snake_case URL parameter and pass its typed value on. Check the public names in OpenAPI. Retain explicit route conventions for path segments.
+- Keep permission checks on the endpoint, business decisions in Domain and error translation in the client. Map validation failures centrally to the existing error contract. Avoid exposing framework-generated prose.
+- Follow `tests/Integration/Host/HttpRequestValidationTests.cs`. Exercise known wire values, omissions, unknown tokens, numbers, invalid ranges and invalid paging through actual binding with in-memory requests. Assert the endpoint delegate never runs for rejected input. Keep database and external services out of these tests.
+
 ## Bind, authorize and respond
 
-1. Put typed transport models in `Presentation/Http/<Feature>/Models`. Use `<Verb><AggregateSingular>Request` and keep word order consistent with [commands and handlers](architecture-and-modeling.md). Bind simple query parameters by name, then construct the request at the endpoint.
+1. Put typed transport models in `Presentation/Http/<Feature>/Models`. Use `<Verb><AggregateSingular>Request` and keep word order consistent with [commands and handlers](architecture-and-modeling.md). Bind the request directly. Use `[AsParameters]` for a record of query or route values and explicit binding names where the public URL differs. Constructing the record inside the endpoint skips automatic validation.
 2. Use `PagedRequest` and `PagedResponse<T>` over HTTP and `IPaginationFilter` and `PagedData<T>` in queries. Derive a paged query directly from `PaginationFilterBase(PageNumber, PageSize, Search)` and pass the query itself to the data service. Keep projection independent from ordering. For example `GetProductRequest` maps to `GetProductItemsByFilterQuery`, which returns `PagedData<ProductItemModel>` for a `PagedResponse<ProductItemResponse>`. Validate page, sort and direction at the boundary. Count and sort the identical authorized filtered set before paging.
 3. Enforce both authentication and authorization before dispatch. In Owl, `HttpEndpoints.MapModuleEndpoints` applies `RequireAuthorization()` to the protected module group. Let the registered authentication scheme establish `OrganizationSession`. The endpoint must enforce its specific action with `RequireOrganizationClaim` or a scoped policy and authorize the exact organization, warehouse, section or other resource involved. A valid session alone cannot grant an action. Check every alternate route, internal command, job and consumer before moving a guard. Preserve a trusted internal boundary for commands without HTTP exposure. Do not expose a new endpoint merely to authorize an internal use case.
 4. Avoid `Authorization.StartsWith("Bearer ")`. Never parse a Bearer prefix by hand, authenticate twice, append duplicate headers or fetch the same general claim list in the handler. Reject unauthorized calls before the handler executes. Maintain organization filters in repositories and queries. Keep domain decisions such as self-approval, assignment and a valid state transition in the aggregate. If the resource can change between authorization and execution, carry the authorized resource identity or version into the command and reject a stale change.
