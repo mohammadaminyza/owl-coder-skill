@@ -14,7 +14,7 @@ Use shared buttons, inputs, dropdowns, modals, tooltips and focus styles. Choose
 4. Number rows using page offset. Click for single-column sorting and Shift-click for multiple columns with visible precedence. Apply the same priorities and a stable tie-breaker across the full filtered result on the server.
 5. Use square page-number buttons, previous and next controls and ellipses over long gaps. On desktop place row count at logical start, page numbers centered and result count at logical end. In Persian that means right, center and left. Center pagination on the next row when narrow.
 6. Share the print, PDF and Excel export path. Exclude action columns and controls. For all-results exports use the same authorized server filters and ordering. Clearly label a page-only export when that is all the client has.
-7. Display history through the common dialog after authorizing the same record. Show missing actor or time as unknown. Distinguish workflow status, explicit validity end and calculated expiration.
+7. Display authorized event history through the common dialog. Show the localized change, timestamp and actor. Keep a purpose-built status view only for workflows that supply actual status changes. Do not infer a transition, expiration or user from missing data.
 
 ## Selectors, forms and steps
 

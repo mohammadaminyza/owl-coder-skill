@@ -65,7 +65,7 @@ public sealed class ProductDisabled(ProductId id, ProductStatus previousStatus) 
 }
 ```
 
-Never encode a status using a text literal, constant, numeric alias, `nameof` or `ToString()`. Use a typed status even for two states. Keep serialization, database values and localized labels at their respective boundaries. A shared adapter can translate to a legacy format. Never copy explicit string status properties into a new event. Keep the recorded source state when it matters for replay or history.
+Never encode a status using a text literal, constant, numeric alias, `nameof` or `ToString()`. Use a typed status even for two states. Keep serialization, database values and localized labels at their respective boundaries. A creation event has no prior state. Omit that property. A transition with a meaningful prior status can carry its concrete enum. Never copy explicit string status properties into a new event. Keep the recorded source state when it matters for replay or history.
 
 ## Decide what happened
 
@@ -92,7 +92,7 @@ To verify replay, reconstruct the aggregate from committed facts in order with a
 
 ## How Event Sourcing receives changes from a module
 
-The owning aggregate records what changed. The Event Sourcing module needs the ordered facts for every affected aggregate, including events with no business reaction. Inspect how the checkout actually records those facts. In the current Catalog example, the implemented read path covers status history. Full capture and replay still need verification.
+The owning aggregate raises a fact for each change. The event store records these facts even when there is no application subscriber. For example, `ProductPriceRevised` preserves the actual terms and currency. A change to the effective end date can leave both amount and status untouched. Test that edit alongside amount changes, unchanged inputs and rejected updates. Assert the complete ordered sequence, including creation. Do not introduce generic before and after columns, nullable activation flags, a status switch over event names or an empty recorder. Verify reconstruction separately before promising full replay.
 
 1. Follow the write from the domain operation through the unit of work. Capture the values at the time of the change. Never infer the change later by polling the current row, comparing DTOs or reading another module's tables.
 2. Identify the stream by organization, aggregate type and aggregate ID. Preserve the source module when addressing streams across modules. Keep product and category streams separate. For a branch deactivation, record the transition under each category that changed.
@@ -106,7 +106,7 @@ Follow [the Catalog history example](use-cases.md) for actual endpoints, type re
 Ask what required outcome would be missing if the event had no new handler. If there is none, keep the event and its persistence, skip the application handler and verify replay. A command handler still runs the use case. Never generate a matching event handler by convention.
 
 - A draft price edit raises `ProductPriceRevised`. Preserve the revised terms for replay. Without a required reaction, skip the handler, integration message and notification.
-- A purchase request transition raises `PurchaseRequestStatusChanged`. Reuse the shared recorder for status history. Avoid a dedicated handler that repeats the same write.
+- A purchase request transition raises `PurchaseRequestStatusChanged`. Reuse the shared recorder for the aggregate stream. Avoid a dedicated handler that repeats the same write.
 - If a different module must act, name its consumer and required effect before adding an integration contract. The approval notice below illustrates that case.
 
 Decide concurrency separately. An event, handler or outbox does not imply a distributed lock. The following traces illustrate specific reactions. Choose only the parts required by the use case.

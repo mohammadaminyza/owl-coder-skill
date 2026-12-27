@@ -191,7 +191,7 @@ public sealed class BrandActivated(BrandId id) : IDomainEvent
 }
 ```
 
-Use `BrandStatus.Active` and `BrandStatus.Inactive` in the target aggregate. If a previous status can vary, carry its enum as in the product example. Keep member names, serialization and string conversion out of the event. The current history adapter expects strings. A migration of that adapter must preserve existing historical values and subscriptions.
+Use `BrandStatus.Active` and `BrandStatus.Inactive` in the target aggregate. If a previous status can vary, carry its enum as in the product example. Keep member names, serialization and string conversion out of the event.
 
 Trace `AddEventHistory<CatalogDbContext>` in the module registration. `SqlUnitOfWork` records each pending organization event through `EventDbContext<TContext>` before dispatch. History and the aggregate share a transaction even with no application handler. Failed operations must leave no committed history.
 
@@ -217,7 +217,7 @@ internal sealed class SuggestBrandCodeQueryHandler(IBrandDataService data, IBran
 }
 ```
 
-`Infrastructure/SqlServer/Brands/BrandDataService.cs` keeps the sequence query separate from the paged directory. This ordering is correct for the normalized, unsigned decimal representation guaranteed by `BrandCodingCode`. A legacy store containing mixed text or padded codes would require its own compatibility decision before adopting this ordering.
+`Infrastructure/SqlServer/Brands/BrandDataService.cs` keeps the sequence query separate from the paged directory. This ordering is correct for the normalized, unsigned decimal representation guaranteed by `BrandCodingCode`.
 
 ```csharp
 public Task<string?> GetByFilterAsync(SuggestBrandCodeQuery query, CancellationToken cancellationToken) =>
@@ -231,7 +231,7 @@ public Task<string?> GetByFilterAsync(SuggestBrandCodeQuery query, CancellationT
 The length puts `10` above `9`. The second term orders equal-length digit strings. Project only the code and take one row. `NumericCodeSequence` handles the arithmetic and width limit in memory. Do not bring every code to the client or run digit replacement functions in SQL. The ordering belongs to this query. A different projection must never implicitly change the sort.
 
 - For the directory, apply the organization, search and active filters first. Sort by the requested domain key, then name and ID. Project `BrandItemModel` as a bounded page.
-- For history, `GetBrandStatusHistoryQueryHandler` checks scoped existence through `IBrandDataService` before calling `IEventHistory<Brand>`. An unknown or foreign ID yields a missing result without exposing another organization's events.
+- For history, `GetBrandHistoryQueryHandler` checks scoped existence through `IBrandDataService` before calling `IEventHistory<Brand>`. An unknown or foreign ID yields a missing result without exposing another organization's events.
 - For a name lookup, `GetOrganizationBrandNameQueryHandler` uses the read service. Keep `IBrandRepository` for command-side aggregate operations and the facts needed by their rules.
 - Follow the Next.js page at `src/Host/ClientApp/app/(workspace)/catalog/brands/page.tsx` through `catalog-grid.ts` and `brandPagePath`. The picker proxy uses the same path builder. `directory-actions.ts` sends details through `updateCatalogBrand` and sends a bodyless PATCH through `changeBrandStatus`. Both handle an empty 200, preserve failed edits and revalidate on success. See [the cross-module examples](http-and-client.md) for other actions.
 

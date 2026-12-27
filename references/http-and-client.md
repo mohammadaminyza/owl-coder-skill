@@ -22,7 +22,7 @@ For a small transition, use an explicit action on the resource. If identifiers a
 
 ### Follow the command past the endpoint
 
-1. Check authentication and the exact permission before dispatch. Bind route IDs using their factories. Send one typed command. Preserve tenant and resource scope. Do not add alternate routes just because Octopus retains a legacy alias.
+1. Check authentication and the exact permission before dispatch. Bind route IDs using their factories. Send one typed command. Preserve tenant and resource scope. Do not add alternate routes just because Octopus has more than one route.
 2. Inspect `Catalog/Core/Application/Categories/Commands/DisableCategoryCommandHandler.cs`. It loads the category, throws the typed missing-resource exception if necessary, calls the domain operation and stages the update before committing. `Catalog/Core/Application/Products/Commands/SetProductCategoryCommandHandler.cs` delegates category selection to the product.
 3. Inspect `Basket/Core/Application/ShoppingCarts/Commands/IncrementCartItemQuantityCommandHandler.cs`. The handler calls the cart operation with its domain dependencies. Its pipeline serializes the conflicting writes through the cart locker. A small HTTP request can require substantial domain work. Check actual race conditions before introducing any lock.
 4. Raise the owning event on every effective change, even with no subscriber. Repeated activation must preserve state and emit no duplicate event. Increment is different. Replaying an increment can change quantity twice. Check the existing retry and idempotency contract.
