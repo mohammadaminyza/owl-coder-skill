@@ -11,11 +11,9 @@ var claim = status is PurchaseRequestStatus.Approved or PurchaseRequestStatus.Re
     ? AccessClaim.PurchaseOrderRequestApprove : AccessClaim.PurchaseOrderRequestWrite;
 if (!await access.CanActAsync(session, claim, cancellationToken))
     return TypedResults.Forbid();
-await sender.Send(new AdvancePurchaseRequestCommand(session.OrganizationId, session.UserId,
-    new PurchaseRequestId(requestId), status), cancellationToken);
 ```
 
-A writer without approval rights cannot approve through the same URL. Verify that denial prevents dispatch. Once access is granted, trace transition rules in `src/PurchaseOrder/Core/Domain/PurchaseRequests/Entities/PurchaseRequest.cs` and `tests/Unit/PurchaseOrder/PurchaseRequestTests.cs`. Permission to request a transition cannot make an invalid transition legal.
+The snippet ends before dispatch. A writer without approval rights cannot approve through the same URL. When binding the existing request identity, use the type’s validating factory. Treat a direct ID constructor in existing code as a migration point. Verify that denial prevents dispatch. Once access is granted, trace transition rules in `src/PurchaseOrder/Core/Domain/PurchaseRequests/Entities/PurchaseRequest.cs` and `tests/Unit/PurchaseOrder/PurchaseRequestTests.cs`. Permission to request a transition cannot make an invalid transition legal.
 
 ## Where are credit decisions validated?
 
@@ -75,13 +73,49 @@ Read `OnlyAChangedDraftRaisesAPriceRevision` in `tests/Unit/Catalog/ProductPrice
 
 Read `src/Warehouse/Core/Domain/WarehouseCenters/Entities/WarehouseCenter.cs` at `AllowDispatchFrom`. Adding an association or enabling a disabled one changes the allowed dispatch warehouses. Both paths raise `DispatchWarehouseAllowed`. An already enabled association returns without another event. The center itself can stay active throughout. Test membership and event count together. See `tests/Unit/Warehouse/WarehouseCenterTests.cs`.
 
+## When does a field deserve a value object?
+
+Compare `D:/Git/Octopus/src/Catalog/Core/Domain/Brands/Entities/Brand.cs` with `D:/Git/Octopus/framework/Core/Domain/ValueObjects/BrandId.cs`. Plain name text uses a length rule. An ID has identity semantics and a validating factory. A numeric business code has a canonical form. The code's intrinsic format is validated in the value object. Availability in an organization belongs to an async domain rule. See the [worked example](catalog-brands.md).
+
+## How are Product and ProductCategory changes recorded and read?
+
+Both aggregates belong to Catalog. For a request to show changes, trace the actual event from its owner to storage and the authorized read. For a request to rebuild the aggregate, also check the complete event payload and replay order.
+
+| Catalog operation | Event emitted by the aggregate | Current history coverage |
+| --- | --- | --- |
+| Disable a product | `ProductDisabled` | The typed status recorder captures the transition to Inactive. |
+| Deactivate a category branch | `ProductCategoryDeactivated` | Each previously active category records its own transition, including affected descendants. |
+| Edit product details | `ProductUpdated` | The event carries identifiers, time and actor. It omits the edited values. |
+| Rename a category | `ProductCategoryUpdated` | The event omits the new name. The status timeline cannot reconstruct the rename. |
+
+**Write path.** Read `src/Catalog/Core/Domain/Products/Entities/Product.cs` and `src/Catalog/Core/Domain/ProductCategories/Entities/ProductCategory.cs`. Compare the event records in their respective `Events` folders. In `ProductCategory.Deactivate`, the changed category owns each event.
+
+```csharp
+category.Status = ProductCategoryStatus.Inactive;
+category.UpdatedAt = at;
+category.Apply(new ProductCategoryDeactivated(at, OrganizationId, category.Id, actor, actorName));
+```
+
+**Current storage.** In `src/Catalog/Infrastructure/SqlServer/ServiceCollectionExtensions.cs`, `AddEventHistory<CatalogDbContext>(typeof(Product).Assembly)` registers stream readers. See `framework/Infrastructure/SqlServer/EventHistoryServiceCollectionExtensions.cs` and `EventDbContext.cs`. Catalog, Warehouse, PurchaseOrder, Enterprise and Workflow have module-owned EventItems tables. Use `IOrganizationEvent` for a change without a transition, `IActorEvent` when it also carries a required actor and `IStateEvent<TAggregate>` for an enum transition. Capture changes that preserve the status. A ProductPrice revision appears in the price history and the owning Product stream, without turning a price status into a product status. Do not assume existing rows have a payload or that history alone can recreate an aggregate.
+
+Use exactly two history contracts. `IEventHistory<Product>` returns every recorded event for that product. `IEventHistory<Product, ProductPriceRevised>` filters that product's history by the concrete domain event before materialization. Never pass a status enum as the second generic argument. Transitions are a projection of events and can be absent. When adding a module, verify its recording context, organization scope, mappings, registration, migration and tests for detail changes, same-status revisions and rejected writes.
+
+**Read path.** The endpoint obtains the organization from the authenticated session. Both readers check scoped existence before returning history. `framework/Infrastructure/SqlServer/SqlEventHistory.cs` reads `EventItem<TContext>.Stream<TAggregate>` in `framework/Infrastructure/SqlServer/EventItem.cs`. The stream filters on organization, aggregate type and ID, then returns the latest recorded event first. Return the event type and nullable state fields to the client. Keep private event payloads in the module.
+
+| Protected GET route | Query handler | Typed history |
+| --- | --- | --- |
+| `/api/v1/catalog/products/{id}/history` | `src/Catalog/Core/Application/Products/Queries/GetProductStatusHistoryQueryHandler.cs` | `IEventHistory<Product>` |
+| `/api/v1/catalog/product-categories/{id}/history` | `src/Catalog/Core/Application/ProductCategories/Queries/GetProductCategoryStatusHistoryQueryHandler.cs` | `IEventHistory<ProductCategory>` |
+
+**Verify the distinction.** Start with `tests/Unit/Catalog/CatalogIntegrityTests.cs`. Deactivate a branch with an active child and an already inactive child. Expect an event for each category that changed and none for the inactive child. Check isolation across organizations and aggregate types. Then try a rename followed by deactivation. To claim full [event sourcing](events.md), demonstrate that replay restores both the new name and the inactive status without reading today's entity. The existing status history alone cannot do this.
+
 ## When is a local handler justified?
 
 Read `src/Inventory/Core/Application/Stocks/Events/QualityHoldPlacedEventHandler.cs`. Placing a quality hold changes how much stock is available. A local reaction must apply the held quantity to the correct balance. The handler coordinates loading and delegates the mutation to `balance.Hold(domainEvent.Quantity)`. Check the balance after success and the absence of partial changes on failure. Trace concurrency ownership separately for this use case. Do not copy the lock into other handlers.
 
 ## Which part of delivery is actually implemented?
 
-Trace `src/Inventory/Core/Application/WarehouseTransfers/Commands/WarehouseTransferCommandHandler.cs` to `framework/Core/Contract/Events/WarehouseTransferChanged.cs` and `src/Inventory/Infrastructure/SqlServer/WarehouseTransfers/WarehouseTransferOutboxWorker.cs`. The command stages a message with the action's event ID. The worker checks the payload and marks the matching local action log as delivered. That local mark alone cannot establish receipt by another module.
+Trace `src/Inventory/Core/Application/WarehouseTransfers/Commands/WarehouseTransferCommandHandler.cs` to `framework/Core/Contract/Events/WarehouseTransferChanged.cs` and `src/Inventory/Infrastructure/SqlServer/WarehouseTransfers/WarehouseTransferOutboxWorker.cs`. The command stages a message with the action's event ID. The existing `WarehouseTransferChanged` name predates the `IntegrationEvent` suffix convention. Preserve the existing serialized identity until a compatible migration is available. The worker checks the payload and marks the matching local action log as delivered. That local mark alone cannot establish receipt by another module.
 
 For a real producer and receiver, follow the [Octopus order approval and product image flows](events.md). Identify the originating domain event, local reaction, integration contract and receiving module separately. Verify the receiver's effect and repeated delivery using the same message ID. A staged message and a replayable aggregate stream have different purposes.
 
@@ -93,7 +127,7 @@ Read `src/Catalog/Core/Application/Products/Queries/GetProductItemsByFilterQuery
 return products.OrderByDescending(product => product.Status == ProductStatus.Active)
     .ThenBy(product => product.Code)
     .ThenBy(product => product.Id)
-    .ToPagedDataAsync(ProjectItem(), query.Filter, cancellationToken);
+    .ToPagedDataAsync(ProjectItem(), query, cancellationToken);
 ```
 
 Changing a projected field must preserve the order and page boundaries. Verify the organization scope and the count on the same filtered set. For a single scalar see `src/Warehouse/Infrastructure/SqlServer/WarehouseCenters/WarehouseCenterDataService.cs` and `src/Warehouse/Core/Application/WarehouseCenters/Queries/SuggestWarehouseCenterCodeQueryHandler.cs`. The read returns one candidate. The code policy calculates the suggestion. A suggestion makes no reservation.

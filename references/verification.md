@@ -2,7 +2,9 @@
 
 ## Start with the failure the test should catch
 
-Write down the initial state, organization and actor, action, observable result and expected data effect. Derive the matrix from the actual contract and domain policy. Include success, boundary values, invalid input, missing permissions, duplicate requests, refresh, partial failure and concurrency when relevant. Use xUnit `[Fact]` for one behavior and `[Theory]` for different inputs or states that exercise the same behavior.
+Write down the initial state, organization and actor, action, observable result and expected data effect. Derive the matrix from the actual contract and domain policy. Include success, boundary values, invalid input, missing permissions, duplicate requests, refresh, partial failure and concurrency when relevant. Use xUnit `[Theory]` whenever a behavior varies by input, status or transition. Declare values above the test in `[InlineData]` or use `[MemberData]` with `TheoryData` for typed IDs, values and combinations. Reserve `[Fact]` for one fixed behavior. A sequence of actions can still be a theory.
+
+Use a fixture for dependencies and shared identity. Create aggregates and values through their public factories. Keep raw text in parser cases and actual user input fixtures. Supply statuses using enum members. Never erase events during setup or assertion. Inspect the complete ordered sequence, retain the original event for a rejected operation, or capture a snapshot and compare it with the full sequence afterwards. Only the unit of work clears dispatched events. See [the reassignment theory](catalog-brands.md).
 
 When replacing an old test, identify its real business assertion first. Rebuild useful coverage with typed inputs, public behavior and in-memory dependencies. Record the coverage difference. Do not weaken assertions, silently skip failures or count a provider check as business coverage.
 
@@ -17,10 +19,29 @@ When replacing an old test, identify its real business assertion first. Rebuild 
 
 Do not test physical table or column names, provider implementation details or the infrastructure itself. Avoid database creation, SQL fixtures, schema comparison, workbook fixtures, migration tests and a running Redis or external service. Check wiring by reviewing code, building and resolving DI. If translation matters, stop at an offline EF translation check before any connection opens. For model work follow the [isolated EF checks](database-and-file-migration.md). Never describe model consistency as proof of a real upgrade.
 
-## Check optional behavior only where required
+## Check events, optional reactions and concurrency
 
 - For every state change, assert the result and the ordered sequence of events, including changes without a status transition. Verify event sourcing by rebuilding state with no application subscribers. Record gaps when durable replay cannot be demonstrated. For a separate integration, check delivery and idempotent redelivery independently.
 - For a lock, reproduce the competing operations with controlled dependencies. Show the race condition and verify that unrelated resources can proceed. Two stock count openings in one warehouse compete while another warehouse remains independent. Avoid adding a locker, handler or mock solely to satisfy an example.
+
+## Test factories at the right level
+
+The proposed code factory accepts external text. These input rows exercise actual digit forms. The separate fixed identity test covers the one invalid empty GUID. Neither needs a repository.
+
+```csharp
+[Theory]
+[InlineData("\u06F0\u06F1\u06F2", "12")]
+[InlineData("\u0660\u0661\u0662", "12")]
+[InlineData("0012", "12")]
+[InlineData("0", "0")]
+public void CreatesCanonicalCode(string input, string expected) =>
+    Assert.Equal(expected, BrandCodingCode.Create(input).Value);
+
+[Fact]
+public void RejectsAnEmptyIdentity() =>
+    Assert.Throws<InvalidArgumentToCreateValueObjectException<BrandId, Guid>>(
+        () => BrandId.Create(Guid.Empty));
+```
 
 ## Example scenarios
 

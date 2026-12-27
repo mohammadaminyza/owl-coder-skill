@@ -53,17 +53,17 @@ internal sealed class RegisterLotCommandPipelineBehavior(IStockOperationLocks lo
 
 Separate the contract of a role from the initial list offered to a new organization. Use `Role`, `RoleId` and typed `AccessClaim` values. A stable role code identifies user-facing data. A permission code is parsed at the input boundary. A workflow reviewer type remains a separate concept.
 
-- Keep starter roles, translations and grants in a reviewable, versioned reference catalogue belonging to Identity. Keep secrets and environment-specific overrides outside Git. Reject unknown permissions, invalid or repeated codes, empty translations and invalid grants before persisting a set.
+- Keep starter roles, names and grants in a reviewable, versioned reference catalogue belonging to Identity. Keep secrets and environment-specific overrides outside Git. Reject unknown permissions, invalid or repeated codes, empty translations and invalid grants before persisting a set.
 - Let Application coordinate initial organization setup. Use domain factories for valid aggregates and the existing unit of work for persistence. Do not create privileged memberships by selecting an account from its name in an EF migration.
 - Keep migration and ordinary startup independent of role provisioning. Replaying setup must preserve edited, deactivated and intentionally removed roles. An update to a catalogue applies to a new organization. Changing an existing organization's grants requires a separate authorized action.
-- Verify organization isolation, permissions, localized names, replay and rejection using [behavior tests](verification.md). Keep server-side permission checks on assignment. Inspect the role picker and user creation path before changing initial data.
+- Verify organization isolation, permissions, configured names, replay and rejection using [behavior tests](verification.md). Keep server-side permission checks on assignment. Inspect the role picker and user creation path before changing initial data.
 
 ### Reference catalogues in Owl
 
 | Owner | Read together | Verify |
 | --- | --- | --- |
 | Identity | `src/Identity/Core/Application/Roles/ReferenceData/InitialRoles.json`, `OrganizationRoleSetup`, `Role.Create`, `IRoleStore` and the organization setup handler | Compare every permission by code, including localizations. An administrator membership is a separate grant. Creating an assignable role does not grant its permissions to the administrator or any operator. Validate the full set before the first write. |
-| Warehouse | `WarehouseTypes/ReferenceData/InitialUseCase.json` and `WarehouseClassificationSeed` in the module's SQL Server project | Resolve the name using the accepted request language during HTTP setup. Preserve a classification supplied by the organization. |
+| Warehouse | `WarehouseTypes/ReferenceData/InitialUseCase.json` and `WarehouseClassificationSeed` in the module's SQL Server project | Use the configured seed name during setup. Preserve a classification supplied by the organization. |
 | General Ledger | `Currencies/ReferenceData/Currencies.json` and `CurrencyCatalogue` in the module's SQL Server project | Match each supported currency once. Preserve numeric codes as strings, the minor unit count and existing entries. |
 
 Shared `ReferenceData.Read<T>` reads a named assembly resource using the central JSON conventions. The project file must embed it under that logical name. Reject invalid schema and permissions. Exercise the published resource in an offline application check. Version product defaults with the source and rebuild after changes. Keep environment-specific settings, tenant secrets and operational credentials outside this catalogue.
@@ -89,6 +89,12 @@ Read `Catalog/Core/Domain/Inventories/Services/IProductService.cs` with `Catalog
 
 Before declaring a new service, search all partials, feature interfaces, domain methods and registrations. A reusable service has a coherent responsibility and a domain-facing interface close to the consumer. Register its internal implementation with that interface. Use the existing feature service for related operations. Keep pure operations close to the value they describe. Never introduce a wrapper solely to make a class name end in `Service`.
 
+## Follow the creation boundary
+
+Read `D:/Git/Octopus/framework/Core/Domain/ValueObjects/BrandId.cs` and `IdBase.cs`. The private constructor validates an existing identifier. `Create(value)` accepts an existing ID. `New()` generates an identity. In `src/Catalog/Core/Domain/Brands/Entities/Brand.cs`, `Name` is a string. `SetProps` checks a reusable name-length rule and handles optional description and image data separately. The asynchronous creation path checks a repository-dependent rule.
+
+Follow [the Owl factory and value-object criteria](architecture-and-modeling.md). Check the actual consumer. A database context, repository or domain service comes from DI. An aggregate or value object comes from its own factory or the established materializer. Never substitute a direct constructor call, target-typed allocation or a service locator. Read the [event naming comparison](events.md) before adapting an Octopus event.
+
 ## Register repositories once
 
 Octopus `Catalog/Infrastructure/Mongo/ServiceCollectionExtension.cs` binds a repository contract directly to its implementation. `Catalog/Core/Application/Inventories/Commands/ReserveStocksCommandHandler.cs` illustrates an isolated scope and a separate locking behavior. Owl uses EF and must additionally preserve the owning transaction.
@@ -99,9 +105,39 @@ services.AddScoped<IInvoiceRepository, InvoiceRepository>();
 
 Keep a single source of repository resolution in DI. Do not repeat context, contract and implementation in a second registration, build repositories with `new`, or inject repository factories into business handlers. Keep transaction enlistment in the shared infrastructure. If nested writes need fresh tracking, use the registered repository in an isolated scope. Preserve organization, transaction ownership, lock lifetime and event dispatch across the boundary. Only the owner can commit or roll back the database transaction. A nested save cannot become an independent commit. Exercise a nested failure as well as the successful path.
 
+## Why an explicit repository update matters
+
+In `D:/Git/Octopus/src/Catalog/Core/Application/Brands/Commands/UpdateBrandCommandHandler.cs`, the use case changes the brand, registers the replacement and commits.
+
+```csharp
+brand.Update(request.Name, request.ImageUrl, request.Description, request.UserId);
+
+await brandRepository.Update(brand);
+await unitOfWork.Commit();
+```
+
+Follow `src/Catalog/Infrastructure/Mongo/Brands/MongoBrandRepository.cs` into `framework/Infrastructure/Mongo/Shared/MongoRepositoryBase.cs` in Octopus. The repository queues a `ReplaceOne` operation and stages pending domain events for its outbox. Changing only the object in memory would omit those operations.
+
+In Owl, `src/Catalog/Infrastructure/SqlServer/Brands/BrandRepository.cs` loads with `AsTracking()`. The domain call in `src/Catalog/Core/Application/Brands/Commands/UpdateBrandCommandHandler.cs` mutates that instance. The following repository call expresses the write intent. `framework/Infrastructure/SqlServer/SqlCommandRepositoryBase.cs` calls `Entities.Update` only for a detached entity. `framework/Infrastructure/SqlServer/SqlUnitOfWork.cs` dispatches events and saves changes. Preserve this separation when switching providers. Never branch on the provider or inspect EF tracking inside the handler.
+
+Verify the command with an in-memory repository that records writes. On a successful edit it receives the changed aggregate once before commit. A missing aggregate or a domain rejection must produce no staged write or commit. Creation uses insert alone. Keep the contract independent of EF and avoid introducing a second save or an extra commit.
+
 ## Language and non-HTTP authorization
 
-Use the language resolved at the request boundary for initial role and classification names. Carry `OrganizationSetupDetails.RequestLanguage` separately from the organization's persisted language. `LocalizedName.For` resolves the typed request language with the shared default in `framework/Core/Contract/Serialization/Localization.json`. Read configured language for non-HTTP provisioning when available. Keep language literals out of handlers, SQL adapters and resource lookup expressions. Replaying setup must preserve existing tenant data.
+Read the configured name from the owning module's seed data. Preserve existing tenant edits on replay. Client locale selection stays in Next.js. Keep organization profile settings independent of the HTTP error contract.
+
+## Application and domain exceptions in Octopus
+
+Inspect `D:/Git/Octopus/src/Catalog/Core/Application/Brands/Commands/UpdateBrandCommandHandler.cs` and `Application/Brands/Services/BrandService.cs`. Both look up a required brand and throw `BrandNotFoundException` from `Core/Contract/Brands/Exceptions` with its typed ID. Octopus derives it from `OctopusException`. In Owl use `OwlException` or its resource-missing specialization and keep the application's lookup separate from domain validation.
+
+```csharp
+var brand = await brandRepository.GetAsync(command.OrganizationId, command.BrandId, cancellationToken)
+    ?? throw new BrandNotFoundException(command.BrandId);
+```
+
+In Octopus, `Core/Domain/Promotions/Rules/StepsMustBeValidRule.cs` throws `StepsNotSetException` or `GiftCountMustBeGreaterOrEqualZeroException(step.GiftCount)` from the promotion's domain exceptions. The application service does not repeat these checks. In Owl, `ProductPriceAmount` rejects a parsed amount with `InvalidProductPriceAmountException`. A malformed wire value goes through `ValidationException` with member names. Expose no parallel list of error codes.
+
+Inspect `D:/Git/Octopus/src/Host/Middlewares/OctopusExceptionHandlerMiddleware.cs` for centralized handling. Owl keeps translation in the client. The exception type determines the stable public key after removing generic arity and the Exception suffix. Server diagnostics keep the template and typed arguments separate. Preserve the documented HTTP status of the endpoint. Review the [client error contract](http-and-client.md) before editing either side.
 
 For a command with no HTTP endpoint, use the existing entry policy. `RecordCustomerCreditDecisionCommand` supplies `AccessClaim.CreditCustomerManage` through `IOrganizationClaimRequest`. `CustomerCreditLimit.CreateAsync` enforces validity of the customer scope, center, currency, payment term and decision sequence through rules and `ICustomerCreditService`. The service supplies the scoped facts. The handler coordinates creation, insertion and commit. Include missing references, non-monetary currency, the first decision and overflow in the behavioral tests.
 

@@ -14,13 +14,21 @@ Read this section first. Choose the nearest [real Owl use case](references/use-c
 | Question | Required evidence |
 | --- | --- |
 | Who authenticates and authorizes HTTP access? | The endpoint or route group enforces both before dispatch. Trusted session supplies identity. Test anonymous, forbidden, permitted and out-of-scope requests. |
+| Which endpoint fits the business operation? | Read [the HTTP examples](references/http-and-client.md) from Basket, Category and Product. Use PUT for details and a named PATCH for each small transition. Omit the body when route IDs and the session suffice. Take a focused request only for required inputs. |
 | Who decides whether a change is legal? | Domain rules invoked by the owning factory or operation. Application services, command handlers and event handlers perform no business validation. Domain determines eligibility from typed facts. |
+| Who creates dependencies and domain objects? | Inject the DbContext, repository and domain service through DI. Call only the owning factories for aggregates and value objects, including IDs. Reject direct and target-typed construction at call sites, even in examples, seeds and tests. |
+| Does this need a value object? | Keep ordinary names and descriptions as text. Introduce a value object for identity or a distinct concept with intrinsic validity or behavior. Validate it once inside its private construction path. A domain rule covers relationships, state or external facts. |
+| How is a status represented? | Use the owning enum everywhere in domain decisions and events. Never use `const` fields, boolean surrogates or `nameof` as status values. Use `nameof` for member references. Resolve visible text from localized resources. |
+| Where does an event live? | Use a concise past-tense name such as `BrandCreated` in the aggregate's Domain Events folder. A published contract belongs in Contract Events and ends in `IntegrationEvent`. Keep storage formatting out of domain events. |
 | Which events cover the state changes? | The aggregate must raise a domain event for every state change, including changes to details, owned children and associations even when status stays the same. Account for every transition in order. A rejected or unchanged operation emits none. |
+| Where do changes come from? | Trace the owning module's domain events into Event Sourcing and back to the authorized history query. Use [Catalog product and category changes](references/use-cases.md) for the concrete paths and their current limits. |
 | Can event sourcing rebuild the state? | Persist the ordered facts independently of application subscribers. Verify replay from the committed events, including when no event handler is registered. Flag missing payloads or stream persistence explicitly. |
 | Does the event need a handler? | Default to none. Name the required reaction and its owner. Reuse existing recorders or consumers. Add an integration event only for an actual cross-module need. |
 | Does the operation need a lock? | Use locks to control concurrency and prevent race conditions. Identify the conflicting operations and shared resource. Use a scoped Mediator lock only when existing concurrency controls leave the race unresolved. |
 | Who owns coordination? | Application invokes use cases. DI supplies repositories once. The outer transaction owns commit, rollback and release of any acquired locks. |
+| How does a change reach storage? | After changing an existing aggregate, call its repository's `UpdateAsync` before the owning commit, including when EF tracks it. The use case must also work with a repository that has no change tracker. |
 | Who owns a read? | A read service scopes, filters, orders and projects the bounded result. A query never loads a write repository to enforce existence. |
+| How is behavior demonstrated? | Put varying inputs above a `[Theory]` with typed data when appropriate. Use `[Fact]` for one fixed case. Preserve and assert the event sequence, including on rejection. |
 | What establishes completion? | Name the actual checks, failed scenarios fixed and any remaining risk. Preserve user edits and the authorized delivery scope. |
 
 If a requirement conflicts with older sample code, apply the rules above and explain the relevant difference. Read the actual implementation before reusing a snippet. Never claim a review solely because a guide was opened.
@@ -39,7 +47,7 @@ If a requirement conflicts with older sample code, apply the rules above and exp
 | --- | --- |
 | Create or change domain state, handle a domain event, publish an integration contract or consume one | [Events with two Octopus traces](references/events.md) |
 | Trace Octopus services, Mediator lock behaviors, event registration, reads and organization setup | [Octopus patterns](references/octopus-patterns.md) |
-| Model aggregates, rules, repositories, typed IDs, events and EF mappings | [Architecture and modeling](references/architecture-and-modeling.md) |
+| Choose factories, value objects, enums, DI, rules, repositories and EF mappings | [Architecture and modeling](references/architecture-and-modeling.md) |
 | Decide ERP ownership, scope, inventory, pricing and workflow behavior | [Domain boundaries and workflows](references/domain-boundaries-and-workflows.md) |
 | Implement versioned APIs, identity and Saapp pages | [HTTP and client](references/http-and-client.md) |
 | Build shared selectors, forms, calendars, grids, maps, drawings and decision trees | [Interactive components](references/interactive-components.md) |

@@ -2,6 +2,71 @@
 
 Use this guide whenever a command creates or changes domain state, including an owned child, association, status or schedule. Read the aggregate and its tests before adding a handler.
 
+## Names, ownership and payloads
+
+| Responsibility | Owl file | Name |
+| --- | --- | --- |
+| Local business fact | `src/Catalog/Core/Domain/Brands/Events/BrandCreated.cs` | `BrandCreated` |
+| Optional local reaction | `src/<Module>/Core/Application/<AggregatePlural>/Events` | Name the reaction or use `ProductPriceApprovedHandler` when unambiguous |
+| Published contract | `framework/Core/Contract/Events/<Fact>IntegrationEvent.cs` | `GiftChangedIntegrationEvent` in Octopus or the illustrative `ProductPriceApprovedIntegrationEvent` below |
+| Receiving use case | `src/<ReceivingModule>/Core/Application/IntegrationEvents/<Feature>` | `<Fact>IntegrationEventHandler` when a consumer is required |
+
+Use the short past-tense name in Owl. Keep the `DomainEvent` suffix only when quoting Octopus. A domain event belongs beside its aggregate in Domain. Declare integration messages under Contract Events only for actual consumers. Preserve previously published identities, outbox contents and compatibility during a rename. Never introduce an event merely to fill the table.
+
+### Compare three Octopus examples
+
+In `D:/Git/Octopus/src/Catalog/Core/Domain/Brands/Events/BrandCreatedDomainEvent.cs`, the event carries only the identity needed by its use case.
+
+```csharp
+public class BrandCreatedDomainEvent(BrandId id) : DomainEvent
+{
+    public string Id { get; init; } = id.Value;
+}
+```
+
+The product needs its name too. See `D:/Git/Octopus/src/Catalog/Core/Domain/Products/Events/ProductCreatedDomainEvent.cs`.
+
+```csharp
+public class ProductCreatedDomainEvent : DomainEvent
+{
+    private ProductCreatedDomainEvent() { }
+
+    internal ProductCreatedDomainEvent(ProductId id, string name) : this()
+    {
+        Id = id.Value;
+        Name = name;
+    }
+    public string Id { get; private init; }
+
+    public string Name { get; private init; }
+}
+```
+
+Octopus IDs here contain strings. Keep Owl's existing ID types. Include the facts required to reconstruct the change in an event-sourced flow. Verify the envelope supplies any metadata you omit. Use a private parameterless constructor only when the actual materializer requires it.
+
+In `D:/Git/Octopus/framework/Core/Contract/Events/GiftChangedIntegrationEvent.cs`, the shared contract carries typed IDs, effective dates, selection and eligibility. These members show how to represent closed choices.
+
+```csharp
+public GiftRule Rule { get; init; }
+public GiftSelection? Selection { get; init; }
+public GiftEligibility Eligibility { get; init; }
+```
+
+### Keep statuses typed
+
+A transition with one meaning can be as small as `BrandActivated`. When the previous state varies, carry its enum. This target example uses Owl's domain marker and `ProductStatus` enum.
+
+```csharp
+public sealed class ProductDisabled(ProductId id, ProductStatus previousStatus) : IDomainEvent
+{
+    public ProductId Id { get; } = id;
+    public ProductStatus PreviousStatus { get; } = previousStatus;
+    public ProductStatus NewStatus => ProductStatus.Inactive;
+}
+```
+
+Never encode a status using a text literal, constant, numeric alias, `nameof` or `ToString()`. Use a typed status even for two states. Keep serialization, database values and localized labels at their respective boundaries. A shared adapter can translate to a legacy format. Never copy explicit string status properties into a new event. Keep the recorded source state when it matters for replay or history.
+
 ## Decide what happened
 
 Every change to domain state must be represented by a domain event, even with zero application subscribers. This includes creation, changed values, owned children, associations and each lifecycle transition. A single operation may produce several events. Record each distinct transition in order, even when they affect the same aggregate or the final status matches the starting status. A detail edit can carry multiple changed fields together when it represents one transition and retains all changed values.
@@ -21,9 +86,20 @@ Keep the event under the owning aggregate's `Core/Domain/<Feature>/Events`. Chec
 
 Recording an event and reacting to it are independent decisions. Capture every transition regardless of subscriber count. The stream must retain the aggregate identity, organization, order and immutable facts needed to rebuild state. Persist accepted events atomically with the write, handle competing appends and roll back failed writes. An application handler is optional. Never add an empty handler to make an event appear persisted.
 
-Read the actual write and recovery paths. In Owl, `framework/Core/Domain/Entities/AggregateRoot.cs` queues events in `Apply` and the generic root has a constructor that invokes `On` for supplied history. Trace `framework/Infrastructure/SqlServer/SqlUnitOfWork.cs` through dispatch, save and clearing. `framework/Infrastructure/SqlServer/EventRecorder.cs` records only `IStateEvent` changes whose old and new states differ. That history alone cannot recover a price revision while status stays Draft. An outbox tracks delivery separately.
+Read the actual write and recovery paths. In Owl, `framework/Core/Domain/Entities/AggregateRoot.cs` queues events in `Apply` and the generic root has a constructor that invokes `On` for supplied history. Trace `framework/Infrastructure/SqlServer/SqlUnitOfWork.cs` through dispatch, save and clearing. `framework/Infrastructure/SqlServer/EventDbContext.cs` records organization events in the same unit of work, including a price revision while the price stays Draft. Older rows can have a null payload. An event log alone does not prove replay coverage. An outbox tracks delivery separately.
 
 To verify replay, reconstruct the aggregate from committed facts in order with application subscribers disabled. Compare values, child membership and status with the original result after each transition. Rehydration must produce no fresh events, notifications or database writes. Use recorded values and timestamps. If a payload lacks the new values or no durable append and load path can be traced, report the gap. Never claim replay support from a dispatch test.
+
+## How Event Sourcing receives changes from a module
+
+The owning aggregate records what changed. The Event Sourcing module needs the ordered facts for every affected aggregate, including events with no business reaction. Inspect how the checkout actually records those facts. In the current Catalog example, the implemented read path covers status history. Full capture and replay still need verification.
+
+1. Follow the write from the domain operation through the unit of work. Capture the values at the time of the change. Never infer the change later by polling the current row, comparing DTOs or reading another module's tables.
+2. Identify the stream by organization, aggregate type and aggregate ID. Preserve the source module when addressing streams across modules. Keep product and category streams separate. For a branch deactivation, record the transition under each category that changed.
+3. Persist each accepted change once in the owning transaction. When Event Sourcing is a separate receiving module, use the producer's durable contract and an idempotent receiver. Preserve source order and identity across retries. Report any missing connection between producer and receiver. Avoid direct references from aggregates to the receiving module, per-event forwarding handlers and duplicated history writes.
+4. Read changes through the authorized query contract. Distinguish a newest-first status timeline from chronological reconstruction. For replay, use the original order and payload. Two changes can share a timestamp. Use the stream's recorded ordering.
+
+Follow [the Catalog history example](use-cases.md) for actual endpoints, type registrations, payload limitations and verification cases. A separate consumer deployment is a design option. Check its existence before reporting it as implemented.
 
 ## Decide whether anything must react
 
@@ -87,7 +163,6 @@ public class OrderApprovedIntegrationEvent(
     CartId cartId,
     UserId userId,
     DateTimeOffset orderCreatedAt)
-    : IntegrationEvent("Checkout", null)
 ```
 
 The contract intentionally carries more information than the local event. It identifies the target distribution center and order. Do not serialize the aggregate, EF navigation properties, credentials or unrelated private data into a message.
@@ -117,7 +192,7 @@ Follow `SaleStocks` to the receiving module's inventory repository, inventory or
 
 First decide which fact a recipient subscribes to. For a draft-review alert use the submission event. For an approval notice use `ProductPriceApproved`. For a customer-facing price change use an effective-price transition. A future scheduled price must not be announced as effective today.
 
-The following is a design example for an approval notice. The current Owl aggregate and outbox interface are real. The notification contract, handler and consumer names below illustrate an extension. Do not create a delivery subscription or send a notification without a requested business use case.
+The following is a design example for an approval notice. Place the shared message in `framework/Core/Contract/Events/ProductPriceApprovedIntegrationEvent.cs`. The current Owl aggregate and outbox interface are real. The notification contract, handler and consumer names below illustrate an extension. Do not create a delivery subscription or send a notification without a requested business use case.
 
 ```csharp
 public sealed record ProductPriceApprovedIntegrationEvent(
