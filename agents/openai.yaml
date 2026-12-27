@@ -1,3 +1,4 @@
 interface:
-  display_name: "Owl Development"
-  short_description: "Develop and verify features in the Owl project"
+  display_name: "Owl Coder"
+  short_description: "Build and verify Owl ERP and Saapp features"
+  default_prompt: "Use $owl-development to trace, implement and verify this Owl change in its owning module."

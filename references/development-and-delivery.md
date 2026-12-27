@@ -1,56 +1,80 @@
-# اجرای توسعه، داده، مستند و تحویل
+# Development and delivery
 
-## Typed options
+## Start from the active checkout
 
-Use the standard AddOptions<T>().Bind(configuration.GetSection(...)) in the owning ServiceCollectionExtensions. Name each application-owned configuration section after its options type and bind it with GetSection(nameof(TOptions)), following Octopus. Keep standard framework sections such as ConnectionStrings and Serilog. Update deployment variables, ignored development settings, and tests together when a section changes. Put <CHANGE_ME> in required secret samples and use real secrets through User Secrets or the environment. Keep the API CORS allowlist separate from Kestrel listener settings. Keep the wiring simple and reuse the registration already provided by .NET.
+Read `Owl.slnx`, `global.json`, `Directory.Build.props`, `Directory.Build.targets` when present, `Directory.Packages.props`, the local tools manifest, ClientApp manifest and lockfile. Derive SDK, language, .NET packages and Node requirements from those files. During upgrades change only implicated dependencies and check compatibility, stability and actual resolved versions in CI and relevant tests.
 
-## از checkout فعال شروع کن
-
-`Owl.slnx` و فایل‌های `global.json`، `Directory.Build.props`، `Directory.Packages.props` و manifest و lockfile فرانت را بخوان. SDK، زبان، بسته‌های .NET و Node از همین فایل‌ها می‌آیند. هنگام ارتقا فقط وابستگی‌های درگیر را دست بزن و سازگاری و وضعیت نسخهٔ پایدار را بررسی کن. CI و آزمون‌های مرتبط نسخهٔ حل‌شده را می‌سنجند.
-
-| نیاز | مرجع جاری داخل Owl |
+| Need | First source |
 | --- | --- |
-| اجرای سریع و وضعیت سرویس‌ها | `README.md` |
-| Host از سورس، Compose و ورود | `docs/development/running.md` |
-| ساختار، مدل SQL و مالکیت | `docs/architecture.md` و migrationهای SQL Server |
-| فرانت Saapp و مرجع کامپوننت | `docs/design/README.md` و `src/Host/ClientApp` |
-| fixtureها، فرمان تست و Playwright | `tests/README.md` |
-| image، SQL و پیکربندی مشتری | `docs/deployment/azure-devops.md`، `pipelines/azure-ci.yml` و `pipelines/azure-deploy.yml` |
-| مقایسهٔ گزینه‌های زیرساختی | `docs/research/` |
+| Quick start and service status | `README.md` |
+| Host from source, Compose and sign-in | `docs/development/running.md` |
+| Ownership and physical model | `docs/architecture.md` and the generated SQL Server migrations |
+| Saapp and shared components | `docs/design/README.md` and `src/Host/ClientApp` |
+| Fixtures, commands and Playwright | `tests/README.md` |
+| Images, deployment and tenant options | `docs/deployment/azure-devops.md`, `pipelines/azure-ci.yml`, `pipelines/azure-deploy.yml` and `pipelines/README.md` |
+| Infrastructure tradeoffs | `docs/research/` |
 
-## تنظیمات و اجرای محلی
+## Configure and run
 
-- از providerهای استاندارد ASP.NET برای تنظیمات پایه، محیط، environment و args استفاده کن. بخش سفارشی options تایپ‌شده و اعتبارسنجی در نقطهٔ ثبت مناسب داشته باشد. URL، origin، اتصال و timeout از کانفیگ بیایند. اسرار را در User Secrets، محیط، فایل محلی یا secret store مقصد نگه دار.
-- کلید runtime اتصال `ConnectionStrings:OwlDb` است و نام دیتابیس از مقصد صریح کاربر می‌آید. وقتی مقصد `SodDb` اصلی است، میزبان و نام دیتابیس مؤثر پردازش Host را از خود SQL و readiness تأیید کن. در پیش‌نمایش محلی، دیتابیس و پورت جدا انتخاب کن. تنظیمات غیرمحرمانهٔ توسعه در `appsettings.Development.json` و اسرار در User Secrets یا provider امن باشند. تقدم environment و User Secrets را پیش از گزارش بررسی کن.
-- The owning module defines the schema through its Fluent EF mappings. Apply migrations with the same version of the Host using --migrate. Test fixtures apply the same Host migration and add sample data with EF. Configure the connection at the composition boundary.
-- Keep one Host migration history and an EF-generated snapshot. Follow the database migration reference for compatible baselines and forward changes on existing installations. Test installation on an empty database and rerun the same command to verify idempotency. Preserve published migrations and add forward Host migrations after release.
+Use ASP.NET Core's standard base, environment, environment-variable and command-line providers in their established precedence. Bind application sections by options type in the owning `ServiceCollectionExtensions` and validate at registration. Keep framework sections such as ConnectionStrings and Serilog intact.
 
-## انتقال شاخه و تحویل
+```csharp
+services.AddOptions<ClientAppOptions>()
+    .Bind(configuration.GetSection(nameof(ClientAppOptions)));
+```
 
-- آخرین refهای واقعی `master` و شاخهٔ مبدأ را بگیر. delta اختصاصی شاخه را از merge base و commitهای مبدأ استخراج کن. اگر مرجع میانی لازم است، فقط از آن برای فهم مالکیت یا بازیابی رفتار لازم استفاده کن. migration منتشرشده و تغییرات ساختاری `master` مبنای ادغام‌اند.
-- در worktree جدا و روی شاخهٔ درخواستی rebase کن. در تعارض، پیاده‌سازی جاری را پایه قرار بده و رفتار مورد درخواست را با مدل و UI جاری پیاده کن. کد حذف‌شده، LocalDB hardcode، routeهای منسوخ، فایل‌های آزمایشی و تغییر مشترک بی‌ارتباط را در diff نهایی جا نده. شمار فایل و diff را نسبت به `master` و با درنظرگرفتن فایل تولیدی EF بررسی کن.
-- برای پیش‌نمایش چند اجرا، هر Host، Next و پایگاه داده را با نشانی مستقل و sample قابل استفاده بالا بیاور. خود مسیر و ورود را پس از راه‌اندازی بررسی کن. تست و preview را مستقل از سرویس‌های زنده نگه دار. برای دو اجرای هم‌زمان در مرورگر، hostname یا پروفایل مرورگر را هم جدا کن چون کوکی‌ها در محدودهٔ host هستند.
+Use standard .NET registration. Update related deployment variables, ignored local settings, examples and tests when renaming a section. Keep URLs, origins, connections and timeouts configurable. Separate the API CORS allowlist from Kestrel listeners.
 
-## فرمت بک‌اند و فرانت
+Keep every customer and environment's actual settings outside Git. Use private development files, User Secrets, environment configuration or a target secret store. Use `<CHANGE_ME>` only in a required secret sample. Never print credentials, raw option dumps, JWTs, connection strings or uploaded content. Limit permissions to the intended operators, runtime and pipeline. Keep the actual server, database name and login in the target's `ConnectionStrings.OwlDb`. See [schema and attachments](database-and-file-migration.md).
 
-در checkoutهایی که `scripts/Format.ps1` دارند، این اسکریپت ورودی مشترک فرمت است. پیش‌نیاز اجرای اول `dotnet restore Owl.slnx` و `npm --prefix src/Host/ClientApp ci` است. در بازبینی یا اعتبارسنجی از حالت `-Check` استفاده کن و `-Scope Backend` یا `-Scope Frontend` را متناسب با تغییر انتخاب کن. اجرای بدون `-Check` فایل‌های محدودهٔ انتخابی را فرمت می‌کند.
+For a safe startup check, use loopback URLs, isolated settings, no automatic migration or initialization and disabled external integrations. Verify the actual HTTP response for liveness and the UI route. A live Host alone does not prove authentication, dependency readiness or a deployment. For parallel previews separate the Host and Next.js addresses, disposable data configuration and usable sample identities. Separate hostnames or browser profiles too because cookies are scoped to hosts. Only exercise login with authorized fixtures. Avoid touching unrelated processes.
+
+## Bring behavior forward from another branch
+
+1. Inspect status, staged changes, worktrees and unmerged refs. Resolve current `master` and source refs. Use the merge base and source commits to determine the branch-specific delta. An intermediate ref can help recover intended behavior or understand ownership.
+2. When requested, rebase the requested branch in a separate worktree. Preserve current master infrastructure, published migrations and structural decisions. Reapply needed behavior using the current model and UI. Do not revive removed code, hardcoded LocalDB, obsolete routes, scratch files or unrelated shared changes.
+3. Review file counts and the final diff relative to master. Account for generated EF files separately. Never stage unrelated user work. Use an isolated checkout for a narrow delivery when hooks would otherwise interfere with local edits. Check what is actually staged and what the commit contains.
+
+## Format and respect hooks
+
+Use `scripts/Format.ps1` when present. First restore from approved internal sources or an offline cache. Scope formatting to changed files and inspect the diff. Omit `-Check` only to write formatting.
 
 ```powershell
+dotnet restore Owl.slnx
+npm --prefix src/Host/ClientApp ci
 pwsh -File scripts/Format.ps1 -Check
 pwsh -File scripts/Format.ps1 -Scope Backend -Check
 pwsh -File scripts/Format.ps1 -Scope Frontend -Check
 ```
 
-بک‌اند با `dotnet format` روی Solution و قواعد `.editorconfig` بررسی می‌شود، از جمله `IDE0005` برای using اضافی و `IDE0065` برای محل using. فرانت با Prettier قفل‌شده در lockfile بررسی می‌شود. محدودهٔ فرانت شامل سورس ClientApp، پیکربندی و تست مرورگر است. خروجی غیرصفر را بررسی کن تا آماده نبودن محیط از نیاز به فرمت مشخص شود. برای تغییرات کوچک، diff فرمت را به محدودهٔ کار محدود کن.
+Backend uses solution-level `dotnet format` and `.editorconfig`, including IDE0005 for unused imports and IDE0065 for placement. Frontend uses lockfile-pinned Prettier for source, configuration and browser tests. Distinguish tool failures from style differences.
 
-## Git hooks و انتشار
+Preserve installed hooks. `pre-commit` checks staged C# and client formatting, JSON, YAML, XML, conflict markers, whitespace and newly added large files, including the generated migration size policy. `pre-push` verifies release tag and version consistency. Verify the staged version when a local fix has not entered the index. Do not bypass checks.
 
-Hookهای نصب‌شدهٔ clone را در commit و push عادی حفظ کن. `pre-commit` روی staged files فرمت C# و ClientApp، ساختار JSON/YAML/XML، نشانگرهای merge و فایل‌های بزرگ جدید را بررسی می‌کند. `pre-push` تطابق tag انتشار با نسخه را می‌سنجد. برای انتشار نسخه با درخواست کاربر، `git release` نسخه‌های بک‌اند و ClientApp را همگام می‌کند و tag حاشیه‌دار می‌سازد. حالت `--no-push` صرفاً release را محلی آماده می‌کند. برای به‌روزرسانی عادی، commit و push معمولی کافی است. جزئیات نصب و انتشار در `README.md` است.
+## Release controls
 
-## CI، CD و اسناد همراه تغییر
+A normal update uses an ordinary commit and push within scope. Only a requested release uses `git release vX.Y.Z` to align backend and ClientApp versions and create the annotated tag. Use `--no-push` for local preparation. `git release --delete vX.Y.Z` removes a tag according to the installed command's scope. Verify the local target, remote target and intended side effects before deleting or replacing a shared tag. An ordinary push does not authorize creating, moving or deleting a tag. A release may trigger automatic dev delivery. Consult the checkout README and command help first.
 
-CI تصویر آزمایش‌شده و artifactهای همان release را می‌سازد. CD همان digest را با تنظیمات و secretهای مقصد اجرا می‌کند. مرحلهٔ استقرار فرمان `--migrate` را از image همان release و با اتصال DDL اجرا می‌کند. دسترسی اجرا و دسترسی DDL را در تنظیمات محیط مدیریت کن. در Verify تگ انتشار، فایل مرجع بازبینی‌شده را فقط‌خواندنی به container تست بده و ماتریس تطبیق را همراه شواهد انتشار منتشر کن. تمرین انتقال داده را روی پایگاه جدا بسنج و ابزار انتقال SodDb را خارج از سورس Owl در `D:/Git/sod-sync` نگه دار.
+## CI and CD
 
-با تغییر قرارداد HTTP، OpenAPI، درخواست ذخیره‌شده و تست را هماهنگ کن. با تغییر مرزبندی، علت و مالکیت را در معماری ثبت کن. با تغییر setup، دستور توسعه را قابل اجرای دوباره نگه دار. با تغییر UI مشترک، نمونهٔ `/components` و راهنمای طراحی را به‌روز کن. README نقطهٔ شروع بماند و هر راهنمای تخصصی پیش‌نیاز، فرمان و نتیجهٔ قابل مشاهدهٔ خودش را توضیح دهد.
+Keep pipelines in the solution's `pipelines` folder with explicit responsibilities, shared templates and scripts. Preserve these independently retryable stages.
 
-برای بازبینی نهایی، کد و آزمون را شخصاً با رفتار مورد انتظار تطبیق بده. لایه و شرط و انتزاع بدون کاربرد را حذف کن. در صورت واگذاری مجاز، بخش‌های مستقل را تفکیک و برای اصلاح یافته‌ها بازخورد مشخص بده. مالکیت کیفیت و بررسی خروجی نهایی با عامل اصلی است.
+| Trigger | Compile | Test | Dockerize | Push |
+| --- | --- | --- | --- | --- |
+| Ordinary master change | Build .NET and Next.js | Run both unit suites | Skip | Skip |
+| Valid version tag with verifiable successful master output at exactly the same commit | Reuse | Reuse the successful result | Build from verified output | Publish the built image |
+| Valid version tag without eligible output | Compile the tagged commit | Test that output | Only on success | Only after Dockerize succeeds |
+| Missing, malformed or non-release ref | Apply the ordinary trigger policy | Follow compile policy | Never | Never |
+
+- Validate the full version tag, commit, pipeline identity, run result and artifact integrity. A nearby SHA, a branch name, an incomplete run or a stale cache cannot prove success. Fall back to a build and test when reuse is unavailable. Never publish failed or mismatched output. Test retry, conflict and unavailable-artifact behavior. Do not overwrite an unrelated published digest.
+- Build without public internet. Use the organization's internal registry, Docker mirrors, tool images, package feeds, verified archives and caches. Keep variable names vendor-neutral, for example `IMAGE_REPOSITORY` and `REGISTRY_MICROSOFT`. Use internal services for .NET SDK, runtime, npm, NuGet, scanner image and data. Test a cold or missing cache path as well as a warm run. Avoid hidden public restore, telemetry or audit downloads.
+- CI has no target Secure File, SQL, Redis, workbook, customer data or live integration dependency. Keep test execution independent of migrations. Preserve required quality gates. Move verified outputs between stages instead of a full SDK or test image. Build a runtime-only image. Report artifact bytes, compressed versus local image size, queue time, agent switches, restore, compile, tests, image build and push separately. Aim for one to five minutes including Dockerize. A locally cached run cannot establish Azure elapsed time.
+- Verify YAML and templates offline first. For example, run `pwsh -NoProfile -File pipelines/tests/Test-Pipelines.ps1` and the available local expansion checks for branches, tags, environments and retries. Validate Compose with synthetic settings. Do not infer Azure resource authorization from local syntax checks.
+- Use the existing CI and CD pools and the exact deployment agent for the instance. Diagnose queued demand, enabled state, agent availability and competing work separately from the operating-system service state. Keep pool and service permissions scoped. Separate registry pull from CI publication. Give the scanner pull access only to needed tools.
+- Deploy the same verified digest to the selected dev, stage, prod or named customer instance. Use independent databases, appsettings, environment, agent selection and conflict-free ports. Scope the instance variable group to its Secure File reference, for example `APPSETTINGS_SECURE_FILE`. Only CD needs the target file. Validate it before migration. An unresolved login placeholder is an input failure. Identify the incomplete field without logging its value. Never bypass validation or weaken transport checks.
+- Host and EF migration consume the same protected `ConnectionStrings.OwlDb`. Avoid parallel databaseServer, databaseName or separate migration-login variables. Keep changing deployment options such as the published port in the target configuration. Preserve the previous file when rotating a reference, verify pipeline-only permission and group selection, and distinguish configuration changes from an authorized deployment. A retry may use the original run's artifact or resolved variables. Check the actual release, environment and revision before executing.
+- Never start a real deployment to validate YAML. Apply migrations only in authorized CD, then verify readiness. Report precisely which remote stages actually ran.
+
+## Finish the change
+
+Keep OpenAPI, saved requests and contract tests aligned. Document ownership changes with reasons. Make setup repeatable. Update shared UI examples at `/components` and the design guide. Keep README as the entry point and include prerequisites, commands and observable outcomes in specialist guides. Personally compare the final diff and tests with the requested behavior. Remove unused abstractions and conditions. If delegation was authorized, split independent work, provide specific findings and independently verify every returned change.

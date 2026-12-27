@@ -1,161 +1,196 @@
-# معماری، نام‌گذاری و مدل‌سازی Owl
+# Owl architecture and modeling
 
-## Repository and Unit of Work
+## Follow a command from its boundary to its commit
 
-برای Aggregate از `IRepository<TAggregate, TId, TScope>` جاری Owl استفاده کن. این قرارداد از `IUnitOfWork` ارث می‌برد. رابط ماژول در Domain Services همان قرارداد را به کار می‌گیرد و فقط عملیات دامنه‌ای لازم را اضافه می‌کند. قرارداد دوم برای write و تکرار Add/Get سطح API را بی‌دلیل بزرگ می‌کنند.
+Trace one complete operation at a time. Identify who authorizes the action, decides eligibility, changes state, emits events, stores the result and commits. Keep each responsibility in one place.
 
-خواندن و نوشتن سادهٔ Aggregate را با Repository، predicate و projection موجود انجام بده. Data Service زمانی مسئولیت دارد که join، aggregation، projection چندمنبعی یا query تخصصی در قرارداد generic جا نمی‌گیرد. همهٔ هندلرهای Command و Query در Core/Application ماژول قرار می‌گیرند. Use Case و Application Service حتی برای یک projection ساده هرگز DbContext، DbSet، IQueryable، EF یا SQL را مستقیم مصرف نمی‌کنند. قرارداد خواندن تخصصی را در Core/Contract و پیاده‌سازی آن را زیر Infrastructure/SqlServer در همان feature قرار بده. این مرز را برای همهٔ کلاس‌های پیاده‌کنندهٔ رابط‌های هندلر، مستقل از نام فایل، با آزمون معماری کنترل کن. از کلاس‌های Access برای پاس‌دادن فراخوانی، بررسی تکراری دسترسی یا پوشاندن Repository پرهیز کن.
-
-در Owl در مرز ورودی HTTP ابتدا فاصله‌های ابتدا و انتهای مقادیر متنی را با Trim حذف کن و ارقام فارسی و عربی را به ASCII تبدیل کن. Middleware فقط ترتیب اجرا را مدیریت کند. قواعد یکدست‌سازی متن را در یک محل نگه دار و فاصله‌های میانی را حفظ کن. مسیر را پیش از تطبیق قیدهای مسیریابی و مقدارهای Query، فرم و JSON را قبل از binding یکدست کن. نام فیلد، رمز، توکن، امضا، کلید دسترسی و محتوای فایل را عوض نکن. منطق تبدیل را در Value Object، Entity و Use Case تکرار نکن. قواعد اعتبارسنجی کسب‌وکار در دامنه می‌مانند. در Owl برای مفاهیم دامنه مثل نام و نام خانوادگی از Value Object استفاده کن. قاعده و حد طول هر مفهوم را یک بار در همان نوع تعریف کن. برای پیکربندی EF و مرزهای ورودی و آزمون از همان MaxLength بخوان. از عدد ثابت در Aggregate و helper عمومی با طول و نام فیلد به‌عنوان ورودی پرهیز کن. با درخواست دارای ارقام ترکیبی، مقادیر تکراری، JSON تو‌در‌تو و فایل، رفتار واقعی را آزمایش کن.
-
-در Owl مسیر هر Use Case را مستقیم نگه دار. هندلر Aggregate را می‌سازد یا در محدودهٔ مالک می‌خواند، رفتار دامنه را صدا می‌زند، تغییر را با InsertAsync، UpdateAsync یا DeleteAsync روی Repository ثبت می‌کند و سپس CommitAsync را از همان Repository که از IUnitOfWork ارث می‌برد فراخوانی می‌کند. در یک واحد کار مشترک پس از همهٔ تغییرات یک بار commit کن. برای خواندن، رد اعتبارسنجی یا بازگشت بدون تغییر commit نکن. Repository به‌صورت پنهانی ذخیره نمی‌کند و callbackهایی مانند afterSave، validate و change از هندلر نمی‌گیرد. گام بعدی مثل ارسال فایل را به ترتیب روشن در هندلر بنویس. کلاس پایهٔ Repository در EF از SqlUnitOfWork ارث می‌برد. برای عملیات اتمیک و هم‌زمانی، مرز تراکنش را در زیرساخت واحد کار نگه دار. Repository و IUnitOfWork متدی برای اجرای callback تراکنش نمی‌گیرند. Add و Remove موازی با InsertAsync و DeleteAsync تعریف نکن. برای وجود رکورد از ExistsAsync با predicate قابل ترجمه به SQL و برای چند نتیجه از GetAllAsync<TResult> با شرط و projection استفاده کن. دامنهٔ سازمان در شرط حفظ شود. Data Service مخصوص خواندن‌های پیچیده است. نام یک Command، اسمبلی یا کلید متنی نباید تعیین کند کدام واحد کار اجرا می‌شود. برای ماژول فاقد رفتار اختصاصی کلاس واسط UnitOfWork نساز. retry و جزئیات EF در Infrastructure می‌مانند. با خواندن از scope مستقل، ماندگاری بعد از commit و rollback هنگام شکست را بررسی کن. از افزودن لایه و واسطی که فقط فراخوانی را عبور می‌دهد دوری کن.
-
-در Owl برای نقض قاعده، Exception مشخص دامنه را با پیام خوانا و فقط پارامترهای معنادار پرتاب کن. ساختن شرط همیشه نادرست با `validation.Require(false, ...)` و برگرداندن خطای دستی در endpoint را حذف کن. Host پاسخ HTTP را می‌سازد و اطلاعات حساس را بازنمی‌گرداند. در ثبت HTTP نام ماژول را با nameof از فضای نام مالک بگیر و مسیر منتشرشده را ثابت نگه دار.
-
-نام منطقهٔ جغرافیایی را به زبان محلی همان منطقه در دادهٔ مرجع ذخیره کن. زبان رابط کاربر نباید نام ذخیره‌شده را بازنویسی کند. در منطقهٔ چندزبانه، اولویت و رفتار نبود نام معتبر را مستند کن و شناسه و روابط قبلی را حفظ کن.
-
-OwlBaseDbContext is the common runtime base. The Host OwlDatabaseContext is for the consolidated migration. Declare physical schema and collation in the Fluent mappings. Keep reusable stateless domain functions in Utilities and typed domain values in ValueObjects. Define Owl access claims with the shared AccessClaim enum and stable codes. Keep roles and assignments in persistence. Drive UI visibility from effective permissions for the active organization and applicable scope, with authorization enforced at the server.
-
-نام فیلد یا ورودی خطا را از عضو واقعی با `nameof` بگیر، مانند `nameof(command.Actor)`. نام claim و قرارداد منتشرشده معنای مستقل و پایدار دارند.
-
-سقف صرفاً فیزیکی متن مانند طول ستون در Fluent Mapping تعریف می‌شود. وقتی طول یا محتوای دلیل تغییر، یادداشت یا مقصد قاعدهٔ تجاری دارد، مرجع یکتای آن Value Object یا نوع واقعاً مالک متن است. Aggregate الزامی‌بودن متن در حالت مشخص و ارتباط آن با سایر فیلدها را می‌سنجد.
-
-Keep each feature’s endpoint, HTTP request and response types, and workers within its owning module. The Host registers modules at the composition root. Use module contracts for cross-module reads. Reuse the shared pagination default and the SQL client default. Name security time limits after the credential they govern, including the temporary tenant-validation token while signing in. Put business effects in named domain operations or event handlers and keep them out of SQL triggers.
-
-## ساختار و مالکیت
-
-Enterprise مالک Aggregate نشانی، ثبت، ویرایش، جست‌وجو و مجوز مستقل نشانی است. Geography مرجع سلسله‌مراتب کشور، استان، شهرستان و سکونتگاه است. Warehouse نشانی را با `AddressId` ارجاع می‌دهد و قواعد پذیرش نشانی برای انبار را در مرز خودش نگه می‌دارد. نام یا claim انبار در Handler ثبت نشانی Enterprise جایی ندارد. Catalog مالک مشخصات محصول و بسته‌بندی است. مضرب فروش یک سیاست مستقل ماژول فروش است که محصول را با شناسه ارجاع می‌دهد.
-
-| محل | مسئولیت |
+| Location | Responsibility |
 | --- | --- |
-| `src/Host` | Composition root، پیکربندی، کشف endpoint و اجرای ClientApp |
-| `src/<Module>/Core/Domain/<Feature>` | Aggregate و Entity در `Entities`، enum اختصاصی در `Enums` و Value Object اختصاصی در `ValueObjects`. `Events`، `Exceptions`، `Models`، `Rules`، `Specifications` و `Services` را بر اساس نقش واقعی اضافه کن. |
-| `src/<Module>/Core/Application/<Feature>` | handler در `Commands`، `Queries` یا `Events` و پیاده‌سازی سرویس در `Services`. تنظیمات سطح لایه در `Application/Configurations` و مصرف رویداد عمومی در `Application/IntegrationEvents/<Feature>` قرار می‌گیرد. |
-| `src/<Module>/Core/Contract/<Feature>` | فرمان و Query در `Commands` و `Queries`، مدل قرارداد در `Models` و رابط سرویس در `Services`. |
-| `framework/Core/Domain/ValueObjects` | همهٔ Typed IDها، هرکدام یک فایل و یک تعریف در namespace `Owl.Framework.Core.Domain.ValueObjects`. |
-| `framework/Core/Domain/Enums` | enum با معنای مشترک واقعی میان ماژول‌ها. |
-| `framework/Core/Contract/Events` | تعریف قراردادهای Integration Event و building block رویداد عمومی. |
-| `src/<Module>/Infrastructure/SqlServer` | Keep EF mappings, SQL repositories and specialized read implementations in their owning feature. Put SQL projections under <Feature>/Models. The deployment migration lives in Host. |
-| `src/<Module>/Presentation/Http/<Feature>` | گروه `IHttpEndpoints` مستقیم زیر feature و Request/Response زیر `<Feature>/Models`. تنظیمات HTTP در `Http/Configurations/Options` قرار می‌گیرند. |
+| `src/Host` | Composition root, typed configuration, module and endpoint discovery, ClientApp startup, shared exception mapping and consolidated migrations |
+| `src/<Module>/Presentation/Http/<Feature>` | Feature-level `IHttpEndpoints` group and HTTP `Models` for requests and responses. Put HTTP options in `Http/Configurations/Options`. |
+| `src/<Module>/Core/Contract/<Feature>` | Public messages under `Commands` and `Queries`, contract `Models` and service interfaces under `Services` |
+| `src/<Module>/Core/Application/<Feature>` | Handlers in `Commands`, `Queries` or `Events`, implementations in `Services`. Put layer configuration under `Application/Configurations` and integration event consumers in `Application/IntegrationEvents/<Feature>`. |
+| `src/<Module>/Core/Domain/<Feature>` | Aggregate roots and entities in `Entities`, local `Enums` and `ValueObjects`. Add `Events`, `Exceptions`, `Models`, `Rules`, `Specifications` and `Services` only when needed. |
+| `src/<Module>/Infrastructure/SqlServer/<Feature>` | EF mappings, command repositories and concrete read services. Keep projection types in the feature's `Models`. |
+| `framework/Core/Domain/ValueObjects` | One file and definition for each shared typed ID in `Owl.Framework.Core.Domain.ValueObjects` |
+| `framework/Core/Domain/Enums` | Enumerations with genuinely shared semantics |
+| `framework/Core/Contract/Events` | Integration event contracts and shared event building blocks |
 
-ماژول از مسئولیت تجاری، چرخهٔ عمر و مالکیت داده می‌آید. `Core` در schema مبدأ یک نام دیتابیس است و در ساختار کد محل لایه‌های مرکزی ماژول. Enterprise مالک دادهٔ سازمان و Identity مالک قواعد ورود، مجوز و نشست است. Catalog و Identity برای محدودهٔ سازمان همان `OrganizationId` تعریف‌شده در Framework را مصرف می‌کنند. API و قرارداد ماژول مالک مرز ارتباط بین ماژول‌هاست. DbContext و جزئیات EF در ماژول خودش باقی می‌ماند.
+Group by business responsibility, lifecycle and ownership. A source schema named Core does not define a business module. Core in code contains the central layers of each module. Keep feature endpoints, workers and transport models with their owner. The Host wires them together. Use the owning module's contract for cross-module reads and commands. Its EF context stays private.
 
-- **KISS و YAGNI.** فقط لایه یا abstraction دارای مسئولیت واقعی را بساز. برای نمونه، `GetProductItemsByFilterQueryHandler` قرارداد `IProductDataService` را مصرف می‌کند. کنترل‌های الزامی وجود و تعلق رکورد را در Rule نام‌دار متناسب با دامنه و با Repository تایپ‌شده اعتبارسنجی کن. مجوز دسترسی را مستقل نگه دار. مورد ناموجود و مورد خارج از سازمان باید پاسخ یکسانی بدهند. سابقهٔ خالی برای رکورد معتبر مجاز است.
-- **DRY و SOLID.** یک قاعده یک مالک دارد. هر نوع مسئولیت روشن و هر رابط سطح مورد نیاز مصرف‌کننده را دارد. پیاده‌سازی‌های جایگزین رفتار قرارداد را حفظ می‌کنند. توسعهٔ رفتار در نقطهٔ طبیعی مدل یا قرارداد رخ می‌دهد. وابستگی فنی به سمت قرارداد مناسب جهت دارد.
-- `Entity<TId>`، `AggregateRoot<TId>`، Domain Event، Repository و Unit of Work را جایی به کار ببر که هویت، invariant، تغییر وضعیت یا تراکنش نیازش را روشن می‌کند.
+Enterprise owns organizations and address registration, editing, search and independent address permissions. Geography owns the country, province, county and settlement hierarchy. Preserve local geographic names across UI languages, existing IDs and relationships. Document multilingual priority and missing-name behavior. Warehouse refers to `AddressId` and decides warehouse address eligibility. Keep warehouse claims out of Enterprise registration. Catalog owns packaging and product facts. Sale owns its sales-multiple policy by product ID. Identity owns sign-in, sessions and authorization. Identity and Catalog reuse `OrganizationId`.
 
-## نام فایل و نوع
+Use simple, substitutable interfaces with one owner per rule. Apply KISS, YAGNI, DRY and SOLID by removing forwarding layers and duplicate contracts. Use `Entity<TId>`, `AggregateRoot<TId>`, events, repositories and units of work when identity, invariants, transitions or transaction scope justify them.
 
-هر نوع اصلی C#، از جمله exception و enum، فایل هم‌نام خودش را دارد. در `Domain`، `Application` و `Contract` ابتدا feature و بعد زیرپوشهٔ نقش را انتخاب کن. نام از عمل یا مفهوم دامنه می‌آید. مثال‌های Identity، Organization و Catalog مبنای کد جاری‌اند.
+### Authorization and input
 
-| نقش | نام نمونه |
+- Enforce an operation claim on the endpoint before dispatch. Use a consistent protected entry boundary for internal commands that have no HTTP route. Never silently remove an existing guard or leave alternate routes open. A domain rule decides eligibility of the resource. A missing record and a record outside the organization must be indistinguishable. A valid record may have empty history.
+- Obtain actor, organization and authorized scope from trusted context. The application can gather membership, role and claim facts. A shared domain policy evaluates matching users, managers, roles, intersecting scopes, missing people and self-review for the inbox, notification and decision paths.
+- Normalize ordinary text once at ingress. Trim the edges, preserve internal spaces and use one C# utility for Persian and Arabic digits. Run path normalization before route constraints and query, form and JSON normalization before binding. Middleware orders the work. Preserve keys, passwords, tokens, signatures, access keys and file bytes. Cover mixed digits, duplicate keys, nested JSON and multipart files. Keep normalization out of SQL and avoid repeated conversion in handlers, entities and value objects. Other ingestion paths must supply the same canonical representation.
+- Use a value object for a concept such as a first or family name. Define business content and `MaxLength` once. Reuse that limit in mapping, HTTP constraints and tests. Keep purely physical column limits in Fluent mapping. The aggregate determines when a reason, note or destination is mandatory and how it relates to other fields. Avoid a generic string helper parameterized by arbitrary property names and limits.
+
+### Construct a valid aggregate
+
+Use a non-public constructor and a named factory. The factory creates the identity, resolves a parent within the organization and checks reference eligibility and uniqueness. Callers supply inputs and typed dependencies. Avoid constructing aggregates directly from command handlers, EF repositories or tests. Keep the EF materialization path private. Creating a request, value object or rule is a different operation.
+
+```csharp
+// Application. Inject the repository and reference port in the constructor.
+var customer = await Customer.CreateAsync(customers, references,
+    command.OrganizationId, command.Code, command.LegalName, command.DisplayName,
+    command.CustomerType, command.TradeClassId, command.GovernmentId,
+    command.BuyerTaxNumber, command.ParentId, command.FirstName, command.LastName,
+    command.BirthOn, command.PartyId, command.Notes, cancellationToken);
+await customers.InsertAsync(customer, cancellationToken);
+await customers.CommitAsync(cancellationToken);
+return customer.Id;
+```
+
+In `Customer.CreateAsync`, resolve a supplied `ParentId` with both organization and ID. Reject a missing or foreign parent using the same typed error. A reference rule checks an active trade class and chooses the person or legal-organization check from `CustomerType`. Match government ID where applicable. Let a domain port expose the required facts. Its Application adapter calls the owner's contracts. The handler should have no claim lookup, ID generation, parent conditional, party switch or rule invocation. Apply the same principle to grades, trade classes, prices, products and every module.
+
+- For a local invariant implement `IBusinessRule` and run `CheckRule` at the operation. For stored facts use a typed repository with `IAsyncBusinessRule.ValidateAsync(CancellationToken)` and `CheckRuleAsync` before mutation. Respect organization, the current ID, active status and differences between registration and reactivation.
+- Pass only the facts needed by a rule. For a price draft pass owner ID, organization ID, the candidate and the relevant duplicate fact. Avoid passing an aggregate back to a rule just for navigation. Keep one public `AddPriceAsync` path. Verify, append and emit one creation event there. Eliminate a parallel `RegisterPrice` bypass.
+- Implement an action through its domain method. A public `ValidateMediaChange` wrapper around one rule adds no behavior. Validate ownership, duplicates and primary-image references before registration or upload. Keep `ApplyMedia` as an internal coordinator for image removal, addition, `ChoosePrimaryImage`, document removal and attachment. Emit events only for actual changes. Use Choose for a real choice. Avoid Select methods and Selection types that merely forward the same values.
+- Read projections, including file metadata, belong to the feature's data service. Preserve existing product documents by ID when editing. Keep existing names and file records intact. Avoid reconstructing a read model in the aggregate or querying again for an already loaded relationship. State transitions may inspect their own members and enforce invariants.
+- Use one cohesive domain service per concept when there is related policy. For example, `ProductCategoryService.SuggestCode` encapsulates the category limit and next-code policy. Avoid one class for each verb and avoid moving aggregate state changes into an unrelated service. Allocation priority and policies choosing between records are domain service concerns.
+- In stock reservation, release and consumption, Application supplies authorized inputs and orders the operations. Stock verifies allocations and adjusts the balance. The repository loads and stores.
+
+### Domain service contracts and discovery
+
+Read [Octopus patterns](octopus-patterns.md) for concrete file paths, DI, lock ordering and examples. Before choosing a pattern, inspect matching code and consumers in the actual Octopus checkout. Start with `src/Catalog/Core/Domain/Products/Services/IBrandService.cs`, `src/Catalog/Core/Application/Brands/Services/BrandService.cs` and `src/Catalog/Core/Application/ServiceCollectionExtension.cs`. Follow the interface, implementation, registration and calling rule together. Adapt the pattern to Owl's installed libraries and actual owner. Check equivalent features in every module.
+
+- Declare the capability's domain service interface in the consuming domain feature under Services. Implement it as an internal class in the owning Application feature's Services when it provides domain facts or coordinates domain policy. Keep pure rules and calculations in Domain. A concrete provider adapter belongs in Infrastructure only when it implements a technical integration.
+- Inject the interface into the consumer. Register the interface and implementation together in the owning layer's service extension. Keep application services out of SQL registration. Avoid concrete-only scoped registrations such as `AddScoped<BrandService>()`. Reuse one cohesive contract for related operations. Static pure utilities have no service lifetime.
+- Octopus uses `RegisterServicesFromAssembly` in application registration and `IDomainEventHandler<TDomainEvent>` in the owning feature. In Owl use the existing dispatch mechanism. Discover typed handlers from the appropriate module assemblies once at startup. Bind the shared state recorder to the owning module's state-event types and scoped context. Avoid a manual registration for each activation, deactivation and price transition. Keep specialized consumers and cross-module handlers. Exclude unrelated types, open generic handlers and duplicate registrations. Verify exact-once delivery for each intended handler, cancellation, scope, rollback and disabled-module isolation. Avoid scanning every assembly on each dispatch.
+
+```csharp
+// Core/Domain/Brands/Services/IBrandService.cs
+public interface IBrandService
+{
+    string? SuggestCode(string? lastCode);
+}
+
+// Core/Application/Brands/Services/BrandService.cs
+internal sealed class BrandService : IBrandService
+{
+    public string? SuggestCode(string? lastCode) =>
+        NumericCodeSequence.SuggestNext(lastCode, 32);
+}
+
+// Core/Application/ServiceCollectionExtensions.cs
+services.AddScoped<IBrandService, BrandService>();
+services.AddScoped<IProductCategoryService, ProductCategoryService>();
+```
+
+In an actual implementation take business limits from their owning type. A query handler injects `IBrandDataService` for the filtered last value and `IBrandService` for the suggestion. A command invokes the aggregate factory to enforce uniqueness regardless of what the UI suggested.
+
+### Repository and unit of work
+
+Use `IRepository<TAggregate, TId, TScope>`. It inherits `IUnitOfWork`. Put the typed interface under Domain Services and add only necessary operations. The EF base `SqlCommandRepositoryBase` derives from `SqlUnitOfWork`. Avoid duplicate write interfaces, aliases such as Add/Remove, repeated Get overloads and empty per-module unit-of-work adapters.
+
+1. Load the aggregate in the owner's scope including only relationships required for the change, or call its factory.
+2. Invoke the domain operation. Use `InsertAsync`, `UpdateAsync` or `DeleteAsync` to stage the result. The repository never saves implicitly.
+3. Call `CommitAsync` once on the participating repository after all changes in the shared unit. Skip commits on reads, validation failures and unchanged returns. Make later steps such as file uploads explicit in order.
+4. Keep atomicity, retries, EF tracking and concurrency primitives in infrastructure. The outer transaction owns completion. Preserve the shared connection, transaction, organization, necessary isolated tracking and service lifetimes across module writes. Do not choose transactions by command name, assembly or string key. Never expose callback execution through repositories or `IUnitOfWork`. Avoid `change`, `validate` and `afterSave` callbacks.
+5. Inject services and loggers through constructors. Avoid `new ...Repository(...)`. Never instantiate a repository or resolve dependencies in a handler or catch block. Exercise success, intermediate failure and repeat calls with in-memory dependencies.
+
+### Reads and code suggestions
+
+Route `GetProductItemsByFilterQueryHandler` to `IProductDataService` in Core/Contract with an EF implementation in the feature's SqlServer project. Read models, search, filters and projections live there. Repositories load aggregates for writes and answer typed domain questions. Use `ExistsAsync` with a translatable predicate, or scoped `GetAllAsync<TResult>` with predicate and projection for a genuine set. Keep `DbContext`, `DbSet`, `IQueryable`, EF and SQL out of Application and Domain.
+
+Each use case owns its query. A typed filter describes its criteria. Filtering, ordering and projection are independent. Never apply `ThenByDescending(projection)` as an implicit tie-breaker. Choose an explicit deterministic key. Prefer mapped navigation and EF methods over manual joins. Keep ordering and selection on the server.
+
+```csharp
+// WarehouseCenterDataService.GetLastCodeAsync
+public Task<string?> GetLastCodeAsync(OrganizationId organizationId, CancellationToken cancellationToken) =>
+    ReadAsync((db, token) => Query<WarehouseCenter>(db).Where(center => center.OrganizationId == organizationId)
+        .Select(center => center.Code)
+        .Where(NumericCodeOrder.IsNumeric)
+        .OrderByDescending(NumericCodeOrder.DigitCount)
+        .ThenByDescending(NumericCodeOrder.Digits)
+        .ThenByDescending(code => code.Length)
+        .FirstOrDefaultAsync(token), cancellationToken);
+```
+
+Return one scalar using `FirstOrDefaultAsync` or an ordered `LastOrDefaultAsync`. Avoid streaming all codes or transferring entire rows. Keep the shared sequence utility pure. The domain service calculates the next value, minimum width, maximum length and exhaustion behavior. A category may preserve `009` as `010`. A mixed set containing `009`, `12` and `P-10` needs an explicit numeric or template policy. Preserve prefix, suffix, significant zeroes, historical codes, organization boundaries and high precision. Exclude irrelevant formats. Check overflow and collisions. Do not normalize stored columns with `Collate` and chained `Replace` calls or introduce a universal numeric query.
+
+### Coordination, errors and shared conventions
+
+- Use a distributed lock to manage concurrency when existing safeguards leave a race condition such as a lost update, competing allocation or duplicate execution. See [when a command needs a lock](octopus-patterns.md). Acquire required command resource locks in typed Mediator pipeline behaviors through injected Application lockers backed by Redis. Keep lock acquisition out of aggregate factories, repositories and command handlers when the command already identifies the resource. Follow the Octopus naming pattern `stocks:organization_id_{id}:warehouse_id_{id}`. Include all resource dimensions in stable order. Acquire multiple locks in deterministic order with bounded timeouts. Hold ownership through commit or rollback, detect a lost lease and let the owner release once. Nested commands cannot release an outer lock. Centralize cleanup and log release failure without reporting a committed operation as failed. Avoid nested cleanup blocks in every handler and SQL application locks in repositories.
+- Raise specific domain exceptions with readable messages and only relevant typed parameters. Use `nameof(command.Actor)` or a real member for field names. Published claim codes and routes are independent stable contracts. Host maps errors to safe HTTP responses. Avoid fabricated `validation.Require(false, ...)` and ad hoc endpoint error payloads. Never parse SQL error text, constraint names or EF entry types to invent a business field. Preserve a generic conflict path for races.
+- Prefer `is null` and `is not null` except where expression-tree translation requires a supported alternative. Use `StockCardModel.Empty` for repeated empty states. Reuse the shared pagination and SQL client defaults. Name timeout options after the specific credential they govern, including temporary tenant validation at sign-in. Derive module registration names from the owning namespace with `nameof` and keep published URLs stable.
+
+## Name and place each type
+
+Use singular module names, the plural of the exact root for feature folders across layers (`ProductCategory` becomes `ProductCategories`), then a responsibility folder. Put each principal C# type, including exceptions, enums and value objects, in its own same-named file. Use layer project names `Domain`, `Contract`, `Application`, `Http` and `SqlServer`. The assembly identifies the owner. Use kebab-case for client files and PascalCase for components.
+
+| Role | Examples |
 | --- | --- |
-| عمل نوشتن و هندلر | `SignInWithPasswordCommand.cs` و `SignInWithPasswordCommandHandler.cs`. در Blog آموزشی `UpdatePostCommand.cs` و `UpdatePostCommandHandler.cs` |
-| عملیات خواندن | `GetOrganizationQuery.cs` و `GetOrganizationQueryHandler.cs` برای مفرد، `GetOrganizationsQuery.cs` و `GetOrganizationsQueryHandler.cs` برای فهرست |
-| جست‌وجو و صفحه‌بندی | `GetProductItemsByFilterQuery.cs` و `GetProductItemsByFilterQueryHandler.cs` |
-| مدل HTTP | `<Verb><AggregateSingular>Request` مانند `GetProductRequest`، `CreateProductRequest`، `UpdateProductRequest` و `RemoveProductRequest`. پاسخ شکل داده را بیان می‌کند، مانند `ProductItemResponse`، `ProductSummaryResponse` یا `ProductResponse`. |
-| عملیات گروهی | الگوی Octopus `CreateBatchOfProductsCommand` و `CreateBatchOfProductsRequest`. هر عضو batch می‌تواند `CreateProductRequest` باشد. |
-| مدل یا مقدار دامنه | `Organization`، `OrganizationId`، `OrganizationCode`، `ProductStatus` و `PriceType` |
-| مدل خواندن در قرارداد | `ProductItemModel.cs` در `Core/Contract/Products/Models`. در Domain و Contract از نام مفهوم یا نقشی مثل `ProductItemModel` استفاده کن و پسوندهای `Dto` و `DTO` را کنار بگذار. `Model` وقتی مناسب است که نقش مدل را روشن‌تر کند. |
-| رویداد و هندلر | `PostCreated`، `PostCreatedIntegrationEvent` و `StagePostCreatedHandler` در نمونهٔ Blog |
+| Command and direct handler | `SignInWithPasswordCommand.cs`, `SignInWithPasswordCommandHandler.cs`, `RegisterLotCommand.cs`, `RegisterLotCommandHandler.cs` |
+| Single and list reads | `GetOrganizationQuery.cs`, `GetOrganizationQueryHandler.cs`, `GetOrganizationsQuery.cs` and `GetOrganizationsQueryHandler.cs` |
+| Search and paging | `GetProductItemsByFilterQuery.cs`, `GetProductItemsByFilterQueryHandler.cs` |
+| HTTP input | `GetProductRequest`, `CreateProductRequest`, `UpdateProductRequest`, `RemoveProductRequest` |
+| HTTP output by shape | `ProductItemResponse`, `ProductSummaryResponse`, `ProductResponse` |
+| Batch | `CreateBatchOfProductsCommand`, `CreateBatchOfProductsRequest` with individual `CreateProductRequest` items |
+| Domain | `Organization`, `OrganizationId`, `OrganizationCode`, `ProductStatus`, `PriceType` |
+| Read model | `Core/Contract/Products/Models/ProductItemModel.cs`. Use Model when it clarifies the role. Omit Dto and DTO suffixes. |
+| Domain event | `DispatchWarehouseAllowed`, `PurchaseRequestStatusChanged`, `ProductPriceRevised`. Add a handler only for a required reaction that is not already covered. |
 
-Entity از مفهوم دامنه نام می‌گیرد، مثل `Organization` یا `Product`. از نقش داخلی SQL در نام مدل دامنه استفاده نکن. پروژه‌ها نام لایه دارند، مثل `Domain`، `Contract`، `Application`، `Http` و `SqlServer`. اسمبلی مالکیت ماژول را نشان می‌دهد. نام فایل‌های feature و UI با `kebab-case` و نام کامپوننت با `PascalCase` است. برای نوع‌هایی مثل enum، exception و Value Object هم همان قاعدهٔ فایل هم‌نام را اعمال کن.
+Use business names for entities and user intent for commands. Avoid SQL implementation names. A computed balance, report or owned child rarely warrants a feature. Similar subject matter alone cannot justify consolidation. Examine lifecycle, invariant owner and concurrency. Stock owns its reservations. InvoiceSeries manages independent sequencing across invoices.
 
-## Typed ID و Value Object
+Keep each use case in a direct `ICommandHandler` with constructor names such as `IAssetRepository assetRepository`. Avoid handler base classes and repeated Repository or UnitOfWork properties. Search across all modules for implicit `new(...)`, seed paths, tests, non-HTTP entry points, DI registrations and contract consumers. Preserve legitimate value, rule, message and read-model construction. Never offer a synchronous factory that bypasses an asynchronous check. Tests and initialization use public behavior too.
 
-- برای هر هویت دامنه نوع مستقل بساز، مثل `OrganizationId`، `ProductId` یا `UserId`. همان نوع را در Entity، Command، Query، Handler، رابط Store و رویداد داخلی حمل کن. برای هر ID فقط یک تعریف در `framework/Core/Domain/ValueObjects` نگه دار. Value Object اختصاصی مثل `ProductCode` در `Catalog/Core/Domain/Products/ValueObjects` قرار می‌گیرد.
-- نمایش سادهٔ شناسه را در مرز مسیر HTTP، JSON، JWT و ستون SQL parse یا serialize کن. نوع پایه را طبق قرارداد موجود انتخاب کن. حواست به `default`، مقدار تهی و GUID خالی در ورودی باشد. این تغییر نباید قالب عمومی شناسه یا نوع ستون موجود را خودبه‌خود عوض کند.
-- Value Object مفهومی معتبر، تغییرناپذیر و با برابری بر اساس مقدار است. نوع مقدار را با `IValueObject<TValue>` بیان کن، مانند `IValueObject<Guid>` برای `ProductId` و `IValueObject<string>` برای `ProductCode`. ساخت آن قواعد تجاری را اجرا می‌کند. کد تجاری مستقل از شناسه است. `OrganizationCode` و `ProductCode` نمونه‌های واقعی‌اند.
-- وقتی قیمت قواعد خودش را دارد، `Price` را با مبلغ `decimal` و در صورت نیاز با ارز مدل کن. قاعدهٔ صفر، مقدار منفی، گردکردن و دقت را از رفتار تجاری استخراج کن. یک رکورد قیمت با شناسه، وضعیت و بازهٔ اعتبار می‌تواند Entity باشد و مبلغ آن Value Object باشد.
-- در EF نوع و دقت ستون، nullable بودن، کلید و schema واقعی را نگه دار. round trip مقدار و دادهٔ موجود را با SQL آزمایشی بررسی کن.
+## Typed values, errors and nullability
 
-### nullability و مالکیت اعتبارسنجی
+- Carry `OrganizationId`, `ProductId`, `UserId` and other distinct IDs through entities, messages, handlers, stores and internal events. Preserve the existing primitive at route, JSON, JWT and database boundaries. Check default structs, nulls and empty GUIDs where they can enter. Changing the internal representation does not authorize a public format or column change.
+- A value object is immutable, valid on construction and equal by value. Use `IValueObject<TValue>`. Implement `IValueObject<Guid>` for a GUID ID or `IValueObject<string>` for a code. Put `ProductCode` under `Catalog/Core/Domain/Products/ValueObjects`. Business codes such as `OrganizationCode` are independent of identity. Keep stateless pure routines in Utilities.
+- Model `Price` with decimal precision and currency when needed. Derive zero, negative, rounding and scale rules from the business. A price with identity, status and a validity interval can be an entity with a monetary value object. Organization currency is typed, mandatory and set during registration and configuration. Enterprise exchange rates are shared and have no organization ID.
+- Validate a typed input once. The aggregate checks cross-field dates, ownership, duplicate rows, allowed states, limits and effects. The handler supplies needed facts. Avoid computing the rule's boolean result in Application or creating a public Ensure wrapper. Keep guard logic for routing and ordinary missing results distinct from business rejections.
+- Document when every nullable field may be absent by record type, operation and stage. Draft numbering can wait for finalization. Require `CreatedAt`, `CreatedBy` and other mandatory registration values throughout model, contract and database. Initialize them through valid construction. Avoid fabricated backfills, `null!`, `MemberNotNull` or changing nullability to silence the compiler. Resolve legacy data issues through authorized reconciliation outside Owl before enforcing requirements. Never repair a live schema manually. Clarify genuine ambiguity and cover valid, invalid, edit and legacy cases.
+- Give duplicate organization code, unavailable username and reused request distinct exception types. Use parameterless constructors when there is no relevant context. Avoid passing reason tokens such as `request_already_used`. Follow `framework/Core/Domain/Exceptions` and the Octopus pattern, for example `InvalidArgumentToCreateValueObjectException<ProductId, Guid>` and `ValueObjectLengthExceededException<ProductCode>` with typed actual length and limit. Supply a fixed template such as `Customer '{customerId}' was not found` with a separate typed ID argument per placeholder. Avoid dotted reason strings, interpolated base messages and sensitive details. Map problem codes at the [HTTP boundary](http-and-client.md).
 
-- شناسه، مقدار و enum معتبر را یک بار در Value Object یا هنگام ساخت ورودی تایپ‌شده بررسی کن. Aggregate رابطهٔ تاریخ شروع و پایان، تعلق به سازمان، تکراری‌بودن ردیف، وضعیت مجاز و اثر تغییر را بررسی می‌کند. بررسی مجدد تمام فیلدهای VO و زنجیرهٔ guardهای مشابه را جایگزین مدل دامنه نکن. مسیرهای `default` برای Value Type را در مرزی که واقعاً ممکن است وارد شوند پوشش بده.
-- برای هر nullable، حالت معتبر خالی‌بودن را نام ببر. اگر ایجاد رکورد همیشه زمان، کاربر یا شمارهٔ ثبت دارد، `CreatedAt`، `CreatedBy` یا شماره را از مسیر عادی مقداردهی و در مدل و SQL اجباری کن. شمارهٔ پیش‌نویس می‌تواند طبق قاعدهٔ دامنه خالی باشد. CreatedAt و CreatedBy در مدل، قرارداد و SQL اجباری‌اند. کاستی دادهٔ قبلی را پیش از مهاجرت با اصلاح دستی و مستند برطرف کن. مقدار ساختگی در برنامه یا migration نگذار.
-- Use Case برای تصمیم چندموجودیتی دادهٔ لازم را می‌گیرد و نتیجه یا استثنای دقیق را منتقل می‌کند. قواعد طول، مقدار، enum و تبدیل تاریخ را بین Request، Aggregate و دیتابیس چند بار دست‌نویس نکن.
+## Business validation belongs to Domain
 
-### خطای نوع‌دار هنگام ساخت
+Application services and handlers obtain facts, coordinate calls and persist accepted changes. They never evaluate a business rule, implement eligibility checks or call `ValidateAsync` on a rule. Put the decision inside the aggregate operation or its domain service. A domain-owned asynchronous rule can ask a typed port for a fact. Keep the application implementation limited to retrieving and translating that fact. Check proposed values before mutating existing state. A missing query result, transport parsing and cancellation have their own handling.
 
-برای خطاهایی مثل کد سازمان تکراری، نام کاربری اشغال‌شده و استفادهٔ دوباره از درخواست، Exception مستقل تعریف کن. تشخیص نوع خطا با خود نوع است. وقتی پیام به دادهٔ زمینه‌ای نیاز ندارد، سازندهٔ concrete پارامتری نمی‌گیرد و فراخواننده دلیل قراردادی مانند request_already_used پاس نمی‌دهد. Currency فیلد نوع‌دار و اجباری سازمان است و در ثبت و تنظیمات سازمان تعیین می‌شود.
+Authenticate and authorize every HTTP action at its endpoint or group. Never repeat the access check in a use case. Keep tenant filters, ownership, permitted data scope and domain decisions such as the prohibition on self-approval intact.
 
-برای invariantهای ساخت Value Object از الگوی Octopus در `framework/Core/Domain/Exceptions` استفاده کن. `InvalidArgumentToCreateValueObjectException<ProductId, Guid>` نوع شناسه و نوع ورودی نامعتبر را مشخص می‌کند. `ValueObjectLengthExceededException<ProductCode>` طول دریافت‌شده و حد مجاز را به‌شکل property تایپ‌شده دارد. برای Exception دامنه از قالب ثابت و خوانا، مانند `Customer not found, customerId: '{customerId}'`، و آرگومان تایپ‌شدهٔ جدا استفاده کن. هر placeholder یک نام معنادار دارد و به آرگومان متناظر متصل است. رشتهٔ نقطه‌دار یا پیام ازپیش ترکیب‌شده به کلاس پایه نده. رفتار HTTP در [مرجع HTTP](http-and-client.md) آمده است.
+## Enumerations and state
 
-## enum و انتقال وضعیت
+Give every closed choice one semantic enum with PascalCase members. Keep `ProductStatus`, `ProductType`, `PriceType` and `ProductPriceStatus.NeedsReview` in `Catalog/Core/Domain/Products/Enums` unless their meaning and members genuinely span modules. Contract use alone does not make an enum shared. Preserve published and stored representations such as `needs_review` with central JSON configuration and `SqlEnumConverter<TEnum>`. Treat MIME types, configurable identifiers and free text such as an account title as open input.
 
-برای `Status` و `Type` با مجموعهٔ بسته enum دامنه بساز. اعضا `PascalCase` و معنادار باشند. `ProductStatus`، `ProductType`، `PriceType` و `ProductPriceStatus.NeedsReview` نمونه‌اند. `ProductStatus` و `ProductType` در `Catalog/Core/Domain/Products/Enums` هستند. مصرف این نوع‌ها توسط مدل قرارداد دلیل انتقالشان به Framework نیست. enum تنها وقتی در Framework تعریف می‌شود که معنا و مقادیرش در چند ماژول واقعاً مشترک باشد. نام و مجموعهٔ مقادیر را با SQL و داده‌های فعلی تطبیق بده. نمایش ذخیره‌شده یا wire را در mapper نگه دار، مانند `needs_review` برای `NeedsReview` در `SqlEnumConverter<TEnum>`. برای قیدهای بسته و دادهٔ باز مثل MIME، نوع متناسب با قرارداد را انتخاب کن.
+Use `DocumentType`, `DirectoryType`, `ReviewerType`, `PurchaseOrderType` or `OptionType`. Eliminate Kind, `query.Type`, `selector.Type`, magic-string switches and string constant classes for fixed decisions. Reuse the existing review subject instead of adding a second workflow enum and a one-to-one switch. Keep combined external codes at boundaries. Use `Role` and `RoleId` for Identity even if a legacy table is named ClaimSets. A workflow reviewer role has separate semantics.
 
-Aggregate انتقال معتبر را با عملیات نام‌دار اعمال می‌کند. مسیر کارتابل و ترتیب تأییدکننده در تنظیمات Workflow هر سازمان تعریف می‌شود. حالت ذاتی Aggregate مانند پیش‌نویس، ثبت قطعی یا عملیات انجام‌شده همچنان قاعدهٔ دامنه دارد. [مرجع گردش کار](domain-boundaries-and-workflows.md)
+Model transitions explicitly with `Activate`, `Deactivate`, `Enable`, `Disable`, `Submit`, `Approve` and `Reject`. Avoid generic `SetActive(bool)`, `ChangeStatus(status)` and `MoveTo(status)` setters. Map a legacy flag to an explicit command at the HTTP boundary. Do not branch on status in a handler to select a business operation. Pass omitted edit fields to domain behavior that distinguishes preservation, explicit clearing and disabling. Let the domain own tree traversal, cascades, limits and calculations. Workflow settings choose the review route. The aggregate controls intrinsic draft, final and executed states.
 
-## نگاشت EF و ثبت لایه‌ها
+## Catalog example
 
-برای هر Entity، نگاشت Fluent را در فایل `<Entity>Configuration.cs` که `IEntityTypeConfiguration<T>` را پیاده می‌کند، زیر `Infrastructure/SqlServer/<Feature>` بنویس. نام و نوع ستون‌ها، nullable، precision، schema، کلید، رابطه و converter را آنجا حفظ کن. DbContext تنظیمات سراسری و اعمال Configurationها را بر عهده دارد. `[Column]` و سایر annotationهای نگاشت EF در مدل جای ندارند.
+- Merchandise needs a brand and primary category. Supplies, raw materials, packaging materials and technical items allow both to be absent. Images are optional for every type. Any supplied ID must be nonempty, eligible and in scope. A nonempty image collection has exactly one primary. Never substitute a dummy required reference.
+- Follow the Owl and Octopus Catalog region layout. Group Properties first with name and description together, details, creation information and relationships last before methods. Place each backing field beside its read-only property. Maintain dependent initialization order, mapping and schema when reorganizing. Group related behavior by operation.
+- Use `ProductImageInfo` and `ProductCategoryInfo` with private lists and read-only views. Use `FileId`. Keep `IsPrimary` on the relationship and avoid duplicating the primary reference on the parent. Enforce selection in Domain and integrity with EF mappings. Preserve existing relationships through migrations in both directions.
+- Create children via `AddChild` on the parent. A parent ID and child collection suffice. Check parent existence, permission to have children, active ancestors, organization and cycles. Avoid storing a Parent object on each child. Do not duplicate a child's organization when it is derived from the owner. For independent records use composite keys and relationships in Fluent mapping where needed to enforce tenant consistency.
+- Keep product identifiers and `ProductPrice` under Products. The price is an entity of Product. The root changes it and publishes the event. Keep permissions with their feature. Put product and warehouse code templates in `ProductCodeFormats` and `WarehouseCodeFormats` respectively.
+- When a document must preserve facts at issue time, embed `CustomerInfo`, `SellerInfo` or `ProductInfo` under `Customer`, `Seller` or `Product`. Keep reference IDs and searchable fields. Verify that later reference edits leave the document unchanged. Read live data by reference. Reserve Snapshot for technical concepts such as EF ModelSnapshot. Map old physical column names compatibly.
 
-هر لایهٔ اجرایی ثبت‌های DI را در `ServiceCollectionExtensions.cs` ریشهٔ خودش صادر می‌کند. نمونهٔ Catalog، `AddCatalogHttpServices()`، گروه‌های `IHttpEndpoints` را ثبت می‌کند. Host ثبت‌ها را ترکیب می‌کند و گروه‌های ثبت‌شده را یک بار با `app.MapGroup("/api/v1").MapModuleEndpoints()` وصل می‌کند. برای جابه‌جایی فایل‌ها و تعریف نوع جدید از [تست ساختار](verification.md) برای اثبات مرزها استفاده کن.
+## Mapping, registration and initial data
 
-## رویداد و ذخیره‌سازی
+Use `OwlBaseDbContext` at runtime and Host `OwlDatabaseContext` for consolidated migrations. Implement `IEntityTypeConfiguration<T>` in `<Entity>Configuration.cs` with schema, collation, names, types, precision, optionality, keys, owned relationships, converters and integrity constraints. Keep EF attributes such as `[Column]` off domain types. Apply configurations and register each typed-ID converter once through context conventions. Use typed IDs between aggregates. Preserve physical contracts through [EF migrations](database-and-file-migration.md). Business effects belong to domain behavior and event handlers. Keep extraction, reconciliation, sync scripts and operational datasets in the separate `sod-sync` project.
 
-For Owl integration events, use the stable concrete event type and persist the event ID and delivery status. Keep event version fields out of the payload and Outbox. Record policy revisions as business data on workflow documents. OrganizationId determines the tenant configuration scope. Preserve the business operations and invariants from the module process reference while making supported policy choices configurable.
+Expose each executable layer's registrations through its root `ServiceCollectionExtensions.cs`. Register typed options in the owning layer. For example `AddCatalogHttpServices()` registers `IHttpEndpoints` groups. Host composes modules and maps `app.MapGroup("/api/v1").MapModuleEndpoints()` once. Verify boundaries with [architecture checks](verification.md).
 
-Domain Event داخلی از تغییر معتبر Aggregate می‌آید. قرارداد Integration Event در `framework/Core/Contract/Events` تعریف می‌شود. هندلر مصرف در `Core/Application/IntegrationEvents/<Feature>` ماژول مصرف‌کننده و Domain Event در `Core/Domain/<Feature>/Events` ماژول مالک قرار می‌گیرند. اگر تحویل قابل‌تکرار لازم است، تغییر داده و ثبت پیام Outbox را در یک commit انجام بده. Worker بعد از commit تحویل می‌دهد. پایداری `EventId`، کنترل مصرف دوباره، rollback و retry قابل بررسی باشند. نام رویداد از نسخهٔ مسیر HTTP تأثیر نمی‌گیرد. تغییر نام پیام ذخیره‌شده، شناسه و داده و وضعیت تحویل را حفظ کند. رویداد انتقال مأموریت یا سایر تغییرات Aggregate یک Domain Event است. جدول جداگانهٔ رویداد هر قابلیت و `EventNumber` ساختگی را از روی نام رویداد اضافه نکن. تاریخچهٔ کسب‌وکار فقط وقتی مدل ذخیرهٔ مستقل می‌گیرد که کاربر آن را به‌عنوان دادهٔ خواندنی لازم دارد. [مرجع داده](database-and-file-migration.md)
+Keep accounts independent of companies. Identity manages explicit membership rows keyed by `UserId` and `OrganizationId` with a typed Enterprise reference. Company selection and session validation consult active membership. Removal revokes access. Use atomic `AccessClaim` codes, roles containing claims and direct user grants. Persist assignments and role state. Compute effective access for the current organization and applicable scope before deciding visibility.
 
-منابع Owl در checkout فعال شامل `docs/architecture.md`، `src/Enterprise/Core`، `src/Catalog/Core/Application/Products/Queries` و `framework/Infrastructure/SqlServer` هستند.
+Initialize reference geography with stable IDs and local names. Initialize tenant data such as roles idempotently within its organization. Preserve existing data. Only provision an initial administrator for an empty installation when explicitly enabled, configured and supplied a protected password. Rerunning must preserve passwords and permissions.
 
-## ERP Code First
+## Events, history and consistency
 
-شِمای ERP متعلق به Owl از مدل Domain، نگاشت Fluent و migrationهای Host ساخته می‌شود. برای مالکیت مراکز، انبار و عملیات توزیع به [مرزبندی ERP](domain-boundaries-and-workflows.md) و برای baseline، ارتقا و تطبیق داده به [مرجع داده و مهاجرت](database-and-file-migration.md) رجوع کن.
+Every domain state change requires a domain event, including edits that preserve status and changes to owned children. Preserve the ordered facts for event sourcing even with zero application subscribers. Add a handler only for a concrete effect and a cross-module message only for an identified consumer. See [domain and integration events](events.md) for the full Octopus flows and the Owl pricing example.
 
-Use explicit Identity account-to-organization membership rows for the Owl ERP company selector and session validation. The account is independent from an organization. The membership key combines UserId and OrganizationId, and the organization is a typed reference into Enterprise. Deleting a membership invalidates access to that organization.
+1. On a successful state change, read `DateTimeOffset.UtcNow` once inside Domain. Use the same value for state, event and history. Keep business-effective dates and access query timestamps separate. Store the result in a local variable before constructing its event.
+2. Define immutable past-tense `IDomainEvent` records under `Core/Domain/<Feature>/Events`. Only the aggregate records them via `Apply` after success. Use specific verbs such as `InvoiceCreated`, `ProductCreated`, `BrandActivated` or `ProductImageChosen`. Reserve Updated for changing details. Give association changes, approvals and rejections precise names. No event for rejected or identical requests. Avoid an extra event list, application-created events, mapping the event to a table or adding an EventId to a domain event.
+3. The unit of work manages `GetEvents` and `ClearEvents`. When another module must react, register its consumers under `Core/Application/IntegrationEvents/<Feature>`. For durable delivery, stage the integration message and data atomically. A worker delivers after commit. Persist stable concrete integration type, `EventId` and delivery status. Keep event version fields out of payload and outbox. Store policy revisions as document data. Preserve ID, payload and delivery state on renames. HTTP route versions do not name events. Verify duplicate consumption, rollback and retry.
+4. For status history use real state events with before and after values, owner, organization, timestamp and actor. Use `IStateEvent<TAggregate>` and `EventItem<TContext>` with local mappings and handlers in the owning module. Record once in the same transaction. Avoid interpreting event names, artificial EventNumber values, per-action event tables, module-specific columns in shared types or a single global audit table.
+5. Use infrastructure history for simple audits. Preserve a specialized domain history only when it informs a decision. An outbox tracks delivery. Event sourcing requires ordered, durable events with enough data for deterministic reconstruction. Verify replay without application subscribers. A mission transition is an ordinary domain event unless a separate readable business history is required.
+6. Scope history by organization, owner type and ID in recording order. Authorize access to that record first. Cover creation, no-op repeats, rollback, missing actor, legacy inference, returning to a previous state and stale writers leaving no extra event. Label inferred history and share UI only across equivalent meanings. Version checks belong to a domain rule. Raise a dedicated conflict mapped to HTTP 409. A rowversion assists physical concurrency protection. Evaluate the consequence of each race.
+7. Never infer business failures in `PersistAsync` or `SaveChanges` from provider numbers, index names, exception messages, entry states or entity switches. The common persistence boundary may report a technical two-writer conflict. Check ownership, versions and uniqueness before writes.
 
-In Owl, use singular module names and plural aggregate feature folders. Register typed options in the owning layer and each typed-ID converter once in EF conventions. Put business invariants in value objects and aggregate methods, and keep SQL constraints for data integrity and owned relationships. Reference other aggregates by typed IDs. Domain exceptions carry a meaningful message and typed context, with any stable HTTP problem code mapped at the presentation boundary. Keep atomic claims, roles containing claims, and direct user grants as the access model.
-
-For Owl ERP, keep customer-data extraction, reconciliation, synchronization scripts, and operational datasets in the separate sod-sync repository. Owl owns domain models, Fluent EF mappings, and code-first schema migrations.
-
-در Owl داده‌های مرجع مانند تقسیمات کشوری را با شناسهٔ پایدار و نام محلی در راه‌اندازی سیستم تأمین کن. داده‌های وابسته به سازمان مانند نقش‌ها را در محدودهٔ همان سازمان با امکان اجرای دوباره، بدون بازنویسی دادهٔ موجود بساز. حساب مدیر اولیه فقط با فعال‌سازی صریح، اطلاعات پیکربندی و رمز دریافتی از مخزن اسرار در نصب خالی ایجاد شود. اجرای دوباره نباید رمز یا دسترسی قبلی را تغییر دهد. نرخ ارز مشترک در Enterprise نگهداری می‌شود و شناسهٔ سازمان ندارد.
-
-در Owl هر Use Case را در هندلر مستقیم ICommandHandler بنویس. Repository را با نام camelCase برگرفته از نوع آن، مانند IAssetRepository assetRepository، در سازنده بگیر. پس از رفتار دامنه، تغییر را با همان مخزن ثبت و CommitAsync را روی آن فراخوانی کن. کلاس پایه برای هندلر، پراپرتی تکراری Repository یا UnitOfWork و انتخاب مخزن بر اساس نام فرمان اضافه نکن. این قاعده در همهٔ ماژول‌های Owl یکسان است. تراکنش مشترک و rollback را در زیرساخت SQL با تست چندمخزنی و تست شکست میان مراحل حفظ کن.
-
-## تاریخچهٔ وضعیت و ترتیب روابط در Owl
-
-برای نمایش تاریخچه، از رویداد واقعی عملیات استفاده کن. هر رویداد مربوط به وضعیت، وضعیت قبلی و بعدی، شناسهٔ مالک، سازمان، زمان و کاربر را در قرارداد مشترک مشخص می‌کند. در Owl قرارداد `IStateEvent<TAggregate>` و ذخیره‌سازی `EventItem<TContext>` برای همین کار است. نگاشت‌ها و ثبت هندلر را در ماژول مالک نگه دار. ثبت رویداد و ذخیرهٔ تغییر باید اتمی باشند. برای ماژول جدید به تایپ مشترک ستون اختصاصی، شاخهٔ شرطی یا وابستگی به انواع آن ماژول اضافه نکن. نام رویداد ذخیره‌شده را برای تفسیر وضعیت تجزیه نکن.
-
-جریان هر رکورد را با سازمان، نوع و شناسهٔ مالک و به ترتیب ثبت بخوان. رکورد اولیه، تکرار عملیات، تراکنش ناموفق، کاربر نامعلوم و دادهٔ قدیمی را پوشش بده. منشأ اطلاعات استنباط‌شده از نسخه‌های قبلی را در نمایش روشن کن. Outbox مسئول تحویل پیام است. `rowversion` به کنترل هم‌زمانی یک ردیف کمک می‌کند. برای حل تعارض ابتدا پیامد تغییر هم‌زمان را بسنج. رفت و برگشت به وضعیت اولیه و نبود رویداد اضافی پس از رد نویسندهٔ قدیمی را تست کن.
-
-سابقهٔ ممیزی هر قابلیت را در زیرساخت SQL همان ماژول از رویدادهای دامنه در تراکنش مشترک ثبت کن. برای ممیزی ساده فهرست StatusChanges در Aggregate نساز. اگر سابقه بخشی از تصمیم تجاری است، مدل تخصصی همان قابلیت را نگه دار. یک جدول سراسری برای همهٔ ماژول‌ها نساز. سابقه را فقط یک بار در ماژول مالک ثبت کن. Event Sourcing فقط برای مدلی است که بتوان آن را از روی رویدادها بازسازی کرد.
-
-## الگوی مدل و اعتبارسنجی ERP در Owl
-
-- پیش از پیاده‌سازی، الزام هر فیلد را برای نوع، مرحلهٔ عملیات و وضعیت رکورد مشخص کن. nullable در SQL به‌تنهایی به معنی اختیاری بودن فیلد در همهٔ سناریوها نیست. قاعدهٔ معلوم را در دامنه و فرم متناظر اعمال کن. دربارهٔ سناریوهای نامشخص از کاربر بپرس. حالت‌های معتبر، نامعتبر، ویرایش و دادهٔ قبلی را تست کن.
-- در کاتالوگ Owl، نوع Merchandise (محصول) به برند و دسته‌بندی اصلی نیاز دارد. برای ملزومات، مواد اولیه، مواد بسته‌بندی و اقلام فنی هر دو اختیاری هستند. تصویر برای همه اختیاری است. در صورت ارائهٔ شناسه، خالی نبودن، تعلق به سازمان و مجاز بودن مرجع را کنترل کن. فهرست غیرخالی تصاویر باید دقیقاً یک تصویر اصلی داشته باشد. مقدار پیش‌فرض ساختگی را جایگزین فیلد ضروری نکن.
-- Aggregate در مسیر واقعی ساخت یا تغییر، Ruleها را با CheckRule یا CheckRuleAsync اجرا می‌کند. Ruleهای نیازمند استعلام، قرارداد مخزن یا سرویس دامنه و CancellationToken می‌گیرند و محدودهٔ سازمان را رعایت می‌کنند. در Application برای Rule مقدار bool محاسبه نکن و متد عمومی Ensure برای انتقال نتیجه نساز. شرط تجاری رد عملیات را در Rules قرار بده. شاخهٔ سادهٔ جریان اجرا و اعتبار درونی Value Object را جدا نگه دار.
-- محدودیت نام، کد، توضیح و متن‌های مشابه را در Value Object مرتبط تعریف و اعمال کن. EF و فرم درخواست باید حد را از همان تعریف بگیرند. مقدار الزامی را در سازنده یا کارخانهٔ معتبر مقداردهی کن. از null!، دادهٔ صوری و تغییر nullable صرفاً برای ساکت‌کردن کامپایلر پرهیز کن.
-- در مدل دامنه مثل نمونهٔ Catalog در Octopus از regionهای Properties و رفتارهای مرتبط استفاده کن. نام و توضیح کنار یکدیگر باشند، سپس جزئیات، اطلاعات ثبت و در پایان رابطه‌ها. برای رابطه‌های چندتایی از مدل روشن مانند ProductImageInfo و ProductCategoryInfo، فهرست خصوصی و نمای فقط خواندنی استفاده کن. برای فایل از FileId استفاده کن. مقدار IsPrimary روی ردیف رابطه قرار می‌گیرد. کلید اصلی را روی رکورد والد تکرار نکن. اعتبار انتخاب و یکتایی را در دامنه و SQL رعایت کن و در مایگریشن رفت و برگشت داده‌های موجود را حفظ کن.
-- دستهٔ فرزند را با AddChild روی والد بساز. شناسهٔ والد و مجموعهٔ فرزندان کافی‌اند. شیء Parent را در فرزند ذخیره نکن. وجود والد، قابلیت پذیرش فرزند، فعال بودن زنجیره و چرخه را بررسی کن.
-- هر رفتار موفق و معنادار Aggregate رویداد دقیق در زمان گذشته مانند ProductCreated، ProductUpdated یا BrandActivated دارد. برای درخواست بی‌اثر یا ردشده رویداد نساز. برای زمان فنی، خود دامنه DateTimeOffset.UtcNow را بخواند.
-
-در کلاس‌های دامنهٔ Owl، رابطه‌ها را در انتهای بخش تعریف پراپرتی‌ها، پس از آخرین پراپرتی عادی و پیش از متدها قرار بده. فیلد پشتیبان هر رابطه و پراپرتی دسترسی همان رابطه را کنار هم نگه دار. این جابه‌جایی نباید ترتیب مقداردهی وابسته، نگاشت یا ساختار دیتابیس را تغییر دهد.
-
-در دامنهٔ Owl هر تغییر وضعیت را با فعل مشخص همان عملیات بیان کن. برای نمونه از `Activate` و `Deactivate`، `Enable` و `Disable` یا `Submit`، `Approve` و `Reject` استفاده کن. متد عمومی یا داخلی مانند `SetActive(bool)`، `ChangeStatus(status)` یا `MoveTo(status)` برای تعیین دلخواه وضعیت نساز. انتخاب رفتار، اعتبار گذار و ثبت تاریخچه بر عهدهٔ دامنه است.
-
-## مرز Application و Domain در Owl
-
-- هندلر مجوز را بررسی می‌کند، داده و رابطه‌های لازم را از مخزن می‌خواند، رفتار دامنه را فراخوانی می‌کند و تغییرات را ذخیره و Commit می‌کند. تعیین دسترسی و هماهنگی بین ماژول‌ها را در همین لایه نگه دار.
-- در Application با شرط روی IsActive، Enabled یا Status و معادل‌های آن‌ها رفتار کسب‌وکار را انتخاب نکن. برای عملیات مستقل فرمان‌های مشخص بفرست. اگر API قدیمی فلگ می‌گیرد، در مرز HTTP آن را به فرمان مشخص ترجمه کن. در ویرایش چندفیلدی، مقدار اختیاری را به رفتار ویرایش Aggregate بده تا خود دامنه دربارهٔ تغییر، حفظ مقدار قبلی یا رد درخواست تصمیم بگیرد. حالت خالی با غیرفعال‌کردن متفاوت است.
-- پیمایش والد و فرزند، اعمال آبشاری، کنترل سقف‌ها و محاسبات تجاری در Aggregate یا سرویس دامنهٔ همان قابلیت قرار می‌گیرند. مخزن رابطه‌ها را بارگذاری می‌کند. هندلر درخت یا قواعد وضعیت را بازسازی نمی‌کند.
-- در ساخت و تغییر Aggregate یا Entity، زمان ثبت یا ساعت را از بیرون نگیر. دامنه هنگام انجام عملیات زمان را یک بار می‌خواند و برای وضعیت، تاریخچه و رویداد همان تغییر به کار می‌برد. تاریخ مؤثر ورودی کسب‌وکار و زمان پرس‌وجوی دسترسی را جدا در نظر بگیر.
-- رویداد دامنه یک واقعیت رخ‌داده مثل InvoiceCreated است. آن را به صورت record تغییرناپذیر با قرارداد IDomainEvent در پوشهٔ Events دامنهٔ مالک تعریف کن. تنها Aggregate پس از موفقیت رفتار با Apply آن را ثبت می‌کند. Unit of Work با GetEvents و ClearEvents چرخهٔ ارسال را مدیریت می‌کند. لیست محلی _events، ساخت یا ارسال دستی رویداد دامنه در Application و نگاشت آن به جدول مجاز نیست. دادهٔ تاریخی ماندگار با مدل اختصاصی همان قابلیت و قرارداد یکپارچه‌سازی با پیام مستقل تعریف می‌شوند.
-- در بازبینی، درخواست تکراری، ویرایش با فیلد حذف‌شده، رد تغییر بدون اثر جانبی، زمان مشترک، شاخه‌های درخت و ثبت دقیقاً یک رویداد برای هر رخداد را با تست بررسی کن.
-
-- در Owl نام هر رویداد باید نتیجهٔ مشخص عمل را برساند. Updated را برای ویرایش مشخصات نگه دار. تغییر وضعیت، ارتباط، انتخاب تصویر اصلی و تصمیم تأیید یا رد، هرکدام فعل گذشتهٔ جدا دارند. به رویداد دامنه EventId اضافه نکن. ابتدا تغییر را اعمال و خروجی را در متغیر محلی ذخیره کن و سپس رویداد را با مقادیر آماده بساز.
-- در Catalog قیمت کالا یا ProductPrice یک Entity در Product است. تغییر قیمت و انتشار رویداد از Product انجام می‌شود. برای شناسه‌ها و قیمت‌ها در همان قابلیت Products پوشه و کد نگه دار. مجوزها را در قابلیت مالک و الگوهای کد کالا و انبار را به‌ترتیب در ProductCodeFormats و WarehouseCodeFormats قرار بده. نام دستور هدف کاربر را بیان کند.
-- مقایسهٔ نسخه و یکتایی را در Rule دامنه انجام بده. ناسازگاری نسخه را با استثنای اختصاصی و پاسخ ۴۰۹ گزارش کن. برای متن و طول مجاز از Value Object استفاده کن. پاک‌سازی فاصله‌ها و ارقام در ورودی HTTP انجام می‌شود. سازنده باید مقداردهی معتبر انجام دهد و به MemberNotNull یا مقدار تهی اجباری وابسته نباشد.
-- در رابطهٔ فرزند، شناسهٔ سازمان را وقتی از والد قابل استنتاج است تکرار نکن. در پیوند دو موجودیت مستقل، اگر تضمین یکسان بودن سازمان به کلید مرکب نیاز دارد، نگاشت و قید را در SQL تعریف و با آزمون بین‌سازمانی بررسی کن.
-
-## مالکیت و نام‌گذاری
-
-- نام پوشهٔ قابلیت را از جمع نام دقیق ریشه بگیر و در لایه‌های مربوط یکسان نگه دار. مثلاً ProductCategories برای ProductCategory. نقش فنی فایل با پوشهٔ داخلی مانند Entities یا Queries جدا می‌شود. برای ماندهٔ محاسباتی، پاسخ گزارش یا فرزند ریشه، قابلیت مستقل نساز.
-- یکسانی موضوع برای ادغام کافی نیست. مالک تضمین، چرخهٔ عمر و مرز همزمانی را بررسی کن. Stock مالک رزرو خودش است. InvoiceSeries به چند فاکتور شماره می‌دهد و توالی مستقل دارد.
-- هرجا باید واقعیت زمان ثبت سند حفظ شود، داده‌های مرتبط را در مدل مشخص مثل CustomerInfo، SellerInfo یا ProductInfo با نام خاصیت Customer، Seller یا Product قرار بده. این قاعده در همهٔ ماژول‌هاست. شناسهٔ مرجع و فیلدهای لازم برای جست‌وجو را حفظ کن. برای دادهٔ زنده کپی نساز. اصطلاح Snapshot را برای کاربرد فنی واقعی مانند EF ModelSnapshot نگه دار. نام قدیمی ستون را در نگاشت سازگار نگه دار و ثبات سند بعد از تغییر مرجع را تست کن.
-- تغییرات وضعیت را در ریشهٔ مالک با کاربر و زمان ثبت کن. تکرار همان وضعیت نباید تاریخچهٔ جعلی بسازد. نمایش مشترک را برای داده‌های هم‌معنا به کار ببر و قبل از خواندن تاریخچه، دسترسی به همان رکورد و سازمان را کنترل کن.
-
-گزارش‌های موقت پیشرفت و بازبینی را در مستندات پایدار پروژه ثبت نکن. یادداشت‌های تغییرات در صورت درخواست در `docs/changes/` قرار می‌گیرند.
+Consult `docs/architecture.md`, `src/Enterprise/Core`, `src/Catalog/Core/Application/Products/Queries`, `framework/Infrastructure/SqlServer` and [workflow ownership](domain-boundaries-and-workflows.md) in the active checkout. Keep transient progress and review notes out of lasting documentation. Use `docs/changes/` for requested change notes.

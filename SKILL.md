@@ -1,28 +1,50 @@
 ---
 name: owl-development
-description: Design, develop, debug, review, test, and deliver features in the Owl modular .NET ERP and its Saapp ClientApp, including Owl worktrees. Use for bounded contexts, typed domain models, module HTTP APIs, shared UI and maps, approval workflows, and code-first SodDb and RustFS integration.
+description: Develop, review, test and deliver Owl ERP and Saapp ClientApp changes. Use for Owl checkouts and worktrees, including domain modeling, application and HTTP boundaries, EF Core migrations, shared UI, offline verification and Azure Pipelines.
 ---
 
-# توسعه و طراحی Owl
+# Owl Coder
 
-این راهنما برای Owl و checkout یا worktree آن است. ریشه را با `Owl.slnx` و `src/Host` تشخیص بده. مسیرها، نام ماژول‌ها، نسخهٔ ابزار، قرارداد و سطح دسترسی را از checkout فعال و تست‌های معماری آن بخوان.
+Use this skill in an Owl checkout or worktree. Confirm `Owl.slnx` and `src/Host` at the repository root. Read the active checkout's instructions, project layout, architecture tests and tool versions. Resolve paths from that checkout. Use `D:/Git/owl-skill-coder` as the canonical skill source on the maintainer's machine.
 
-## گردش کار
+## Mandatory checks for every agent
 
-1. **مالک و نتیجه را مشخص کن.** سناریوی کاربر، مالک داده و قاعده، سازمان یا قلمرو دسترسی و نتیجهٔ قابل مشاهده را از کد، قرارداد و دادهٔ مرجع استخراج کن. برای نام یا الگوی مورد اختلاف، نمونهٔ جاری Owl و در صورت ارتباط نمونهٔ واقعی Octopus را بخوان. از اسم جدول قدیمی یا ظاهر یک صفحه مرز جدید نساز.
-2. **کوچک‌ترین پیاده‌سازی کامل را انتخاب کن.** مدل جاری، قرارداد، Repository، endpoint و کامپوننت مشترک موجود را به کار ببر. در انتقال شاخه، ابتدا با `master` جاری هم‌پایه شو و فقط رفتار جدید مورد درخواست را روی چارچوب جدید بیاور. تصمیم حذف، جابه‌جایی مالکیت و بهبود زیرساخت روی `master` را حفظ کن.
-3. **مسیر عادی را کامل و همسان کن.** قواعد در دامنه، هماهنگی در Application، نگاشت در Infrastructure و قرارداد در Presentation ماژول مالک بماند. مسیر نسخه‌دار را تا UI و دادهٔ ذخیره‌شده دنبال کن. در کار Code First نگاشت، migration، snapshot و دیتابیس مقصد را با دامنهٔ تأییدشده تطبیق بده.
-4. **رفتار را هدفمند بسنج و نتیجه را ثبت کن.** تست معماری و مسیر موفق را کنار رگرسیون معنادار اجرا کن. نتیجهٔ build، موارد Skip، محدودیت‌ها و مرجع کد یا نسخهٔ آزموده‌شده را دقیق بگو. برای کار چندبخشی وضعیت واقعی هر بخش را با شاهد، مانع و برآورد زمان باقیماندهٔ کار اعلام کن.
+Read this section first. Choose the nearest [real Owl use case](references/use-cases.md) for each decision, then follow the relevant reference rows. A single example cannot establish the design for every feature. For each changed use case, identify the actual files that own its entry, state change, rules, event and read side. Review the diff against this table before returning a result.
 
-## مراجع
-
-| کار | مرجع |
+| Question | Required evidence |
 | --- | --- |
-| مالکیت، Repository و Unit of Work، Typed ID، قواعد و رویداد دامنه | [معماری و مدل‌سازی](references/architecture-and-modeling.md) |
-| مرزبندی ERP، موجودی و قیمت، سازمان و مراکز، مسیر تأیید و مجوز ماژول | [مرزبندی و گردش کار](references/domain-boundaries-and-workflows.md) |
-| Route، قرارداد HTTP، هویت و ساخت صفحه از کامپوننت مشترک | [HTTP و ClientApp](references/http-and-client.md) |
-| انتخاب‌گر مشترک، مرحله‌بندی فرم، فیلتر جدول، تقویم، نقشه، بوم رسم و درخت تصمیم | [کامپوننت‌های تعاملی](references/interactive-components.md) |
-| Code First، تطبیق SodDb و انتقال پیوست به RustFS | [داده و مهاجرت](references/database-and-file-migration.md) |
-| اجرای محلی، فرمت، Git و استقرار | [توسعه و تحویل](references/development-and-delivery.md) |
-| ماتریس سناریو، Unit، Integration، HTTP، E2E و کارایی | [تست و اعتبارسنجی](references/verification.md) |
-| نمونهٔ کامل از نام فایل تا API، Outbox و تست | [نمونهٔ آموزشی Blog](references/blog-example.md) |
+| Who authenticates and authorizes HTTP access? | The endpoint or route group enforces both before dispatch. Trusted session supplies identity. Test anonymous, forbidden, permitted and out-of-scope requests. |
+| Who decides whether a change is legal? | Domain rules invoked by the owning factory or operation. Application services, command handlers and event handlers perform no business validation. Domain determines eligibility from typed facts. |
+| Which events cover the state changes? | The aggregate must raise a domain event for every state change, including changes to details, owned children and associations even when status stays the same. Account for every transition in order. A rejected or unchanged operation emits none. |
+| Can event sourcing rebuild the state? | Persist the ordered facts independently of application subscribers. Verify replay from the committed events, including when no event handler is registered. Flag missing payloads or stream persistence explicitly. |
+| Does the event need a handler? | Default to none. Name the required reaction and its owner. Reuse existing recorders or consumers. Add an integration event only for an actual cross-module need. |
+| Does the operation need a lock? | Use locks to control concurrency and prevent race conditions. Identify the conflicting operations and shared resource. Use a scoped Mediator lock only when existing concurrency controls leave the race unresolved. |
+| Who owns coordination? | Application invokes use cases. DI supplies repositories once. The outer transaction owns commit, rollback and release of any acquired locks. |
+| Who owns a read? | A read service scopes, filters, orders and projects the bounded result. A query never loads a write repository to enforce existence. |
+| What establishes completion? | Name the actual checks, failed scenarios fixed and any remaining risk. Preserve user edits and the authorized delivery scope. |
+
+If a requirement conflicts with older sample code, apply the rules above and explain the relevant difference. Read the actual implementation before reusing a snippet. Never claim a review solely because a guide was opened.
+
+## Work through one behavior
+
+1. Describe what the user does and what changes. Identify the owner of the data and rule, active organization, applicable scope, expected event and visible outcome. Check the existing contract and permitted reference data. When a convention is disputed, inspect a current Owl example and the actual relevant implementation in `D:/Git/Octopus` if available. A legacy table name or a page layout alone cannot define a module.
+2. Trace the route, permission, request, handler, aggregate operation, persistence, read path and UI. Reuse the owning module, shared components, typed IDs and contracts. Give each concept one authoritative model. For a branch port, compare with current `master` first and carry over only the requested behavior. Respect removals, ownership changes and infrastructure improvements.
+3. Authenticate and authorize at the HTTP endpoint or route group. Let `Create` or `CreateAsync` establish valid state. Keep business decisions and state changes in Domain, coordination in Application, HTTP in Presentation and storage and read projections in Infrastructure. Model first, then generate migrations and the snapshot with EF.
+4. Verify the successful path, a meaningful failure or regression and relevant architectural boundaries. Check the actual published route and user-visible result. Report the tested revision, commands, evidence, skipped checks and limits. For multi-part work, distinguish verified, active and blocked items and give an evidence-based estimate where possible.
+5. Keep unrelated edits and unmerged work intact. Respect the requested boundaries for local changes, staging, commits, pushes, releases and deployments. Treat a temporary operational choice as specific to that run.
+
+## Read the relevant references
+
+| Task | Guide |
+| --- | --- |
+| Create or change domain state, handle a domain event, publish an integration contract or consume one | [Events with two Octopus traces](references/events.md) |
+| Trace Octopus services, Mediator lock behaviors, event registration, reads and organization setup | [Octopus patterns](references/octopus-patterns.md) |
+| Model aggregates, rules, repositories, typed IDs, events and EF mappings | [Architecture and modeling](references/architecture-and-modeling.md) |
+| Decide ERP ownership, scope, inventory, pricing and workflow behavior | [Domain boundaries and workflows](references/domain-boundaries-and-workflows.md) |
+| Implement versioned APIs, identity and Saapp pages | [HTTP and client](references/http-and-client.md) |
+| Build shared selectors, forms, calendars, grids, maps, drawings and decision trees | [Interactive components](references/interactive-components.md) |
+| Change schema or transfer attachments | [Database and file migration](references/database-and-file-migration.md) |
+| Run locally, format, integrate branches and deliver through CI/CD | [Development and delivery](references/development-and-delivery.md) |
+| Design scenarios, choose a test level and substantiate results | [Verification](references/verification.md) |
+| Pick the right example for authorization, a command, an async rule, a race, an event, a query, a client flow or EF | [Real Owl use cases](references/use-cases.md) |
+| Work specifically on brand details, code assignment or activation history | [Catalog Brands](references/catalog-brands.md) |

@@ -1,23 +1,31 @@
-# Code First، SodDb و پیوست‌ها
+# EF Core schema and attachment migration
 
-## تطبیق شِما و اجرای مهاجرت
+## One source of schema truth
 
-- ابتدا مقصد دقیق، میزبان SQL، دیتابیس، commit، migration history و فهرست موجودیت، جدول و schema مالک را ثبت کن. `OwlDb` کلید اتصال است و می‌تواند به دیتابیس اصلی SodDb یا به دیتابیس ایزولهٔ توسعه اشاره کند. وضعیت را با مقصد مؤثر Host، `DB_NAME()`، SQL Server هدف و readiness تأیید کن.
-- شِماهای Owl نام ماژول‌های فعلی و Fluent Mapping همان ماژول‌ها را دنبال می‌کنند. جدول‌های واسط، تاریخچه‌ها، ساختار سازمان، typed FK، nullable، precision، collation، وضعیت، قیود، ایندکس و default را هم در تطبیق بیاور. هر اختلاف در دو طرف باید مدل‌شده، جابه‌جاشده، حذف‌شده با تصمیم کاربر یا نیازمند بررسی باشد. جدول یا relation قدیمی‌ای که صریحاً حذف شده دوباره تولید نکن.
-- وقتی کاربر گذر اول Code First را می‌خواهد، موجودیت‌ها و نگاشت لازم برای ساخت همهٔ جدول‌های تأییدشده را کامل کن. تکمیل invariant، Aggregate نهایی، Use Case و API می‌تواند مرحلهٔ بعدی همان قابلیت باشد. قرارداد داده، وضعیت، کلید و مالکیت را از ابتدا دقیق ثبت کن تا مهاجرت با مدل آینده تعارض نسازد.
-- برای نصب تازه، baseline واحد Host و snapshot تولیدشده با EF داشته باش. بعد از انتشار ID و محتوای migrationهای اعمال‌شده را حفظ کن و تغییرات افزایشی بساز. baseline نباید trigger ایجاد کند. قواعد در Domain و اثر چندگامی در Domain Event، تراکنش و Outbox هستند. مسیر اجرای واقعی همان Host و `--migrate` است و انتشار مستقیم DDL یا SQL صرفاً محلی مسیر اصلی قابلیت نیست.
-- انطباق را از دیتابیس خالی، upgrade نسخهٔ قبلی با دادهٔ نمونه و تطبیق target بررسی کن. نصب بدون history شناخته‌شده، snapshot نامنطبق، تغییر مالکیت بدون نگاشت و ردیف‌های مرتبط گمشده باید آشکار شوند. آزمون migration از محیط آزمایشی جدا استفاده می‌کند. گزارش تطبیق هر جدول را با مالک، migration، کنترل‌های داده و موارد حذف عمدی ارائه کن.
-- برای cutover زنده، پایگاه مبدأ و مقصد و برنامهٔ حفظ نویسنده‌ها را از همین درخواست مشخص کن. اگر تغییر اجباری روی سرویس یا توقف نوشتن مطرح است، زمان و مجوز آن مستقل از اجازهٔ انتقال فایل یا اعمال تغییر کد است. تا آن زمان روی snapshot، تمرین، تطبیق و کار خواندنی جلو برو. پیش و پس از اقدام مجاز، readiness و هویت سرویس‌ها را بررسی کن.
+The domain model defines owned state. Fluent configuration expresses its storage. The ordered, generated Host migration chain is the only schema change mechanism. Keep alternate schema definitions, spreadsheets, database sync, manual DDL, triggers, `EnsureCreated`, startup repairs and schema-comparison tests out of Owl. Use EF LINQ for application reads and writes. Avoid raw SQL, stored procedures, command execution, T-SQL fixtures and hand-edited provider output.
 
-## پیوست‌ها در RustFS
+1. Change the aggregate, entities, value objects or relationships. Align Fluent mappings, converters, precision, indexes and nullability. Preserve existing physical names when only domain terms change.
+2. Use the checkout's pinned tools. Confirm the startup project, context and existing migration directory. Generate the next migration, designer and snapshot together. Review operations, ordering, keys and data preservation. Keep applied history, IDs and order intact. Fix the model and regenerate an unpublished change through EF. Never patch an old migration or history table to make a target pass.
+3. With an unchanged model, a fresh database should reach the current state with a single ordered `dotnet ef database update` and no manual setup. The next scaffold must have empty `Up` and `Down`. Unexpected differences are defects to investigate.
+4. During development verify the build, DI, translation and model without a real connection. Use a design-only configuration with external services disabled. Generate a disposable verification migration in an isolated copy with the current snapshot. Compare original hashes afterward. A pending-model check or empty scaffold establishes model consistency, not successful execution against a database.
+5. Apply migrations only during an authorized deployment, using the target's own protected appsettings and the same database connection as the service. Stop on incompatible history. Report the discrepancy and preserve the target.
 
-- قبل از انتقال، دیتابیس مبدأ را با OrganizationId تأییدشده در SodDb تطبیق بده. نام مشابه، بکاپ یا نسخهٔ تست، تطبیق سازمان نیست. SQL binary، FILESTREAM، مسیر یا نام فایل و URL صرفاً شکل‌های مختلف مبدأ هستند. برای مرجع متنی، فایل واقعی باید از منبع مجاز پیدا و بازخوانی شود. metadata بدون بایت فایل انتقال کامل نیست.
-- bucket خصوصی، مسیر کلید مطابق قرارداد Owl با تفکیک سازمان، و endpoint و احراز هویت مدیریتی و runtime را طبق Compose و تنظیمات محیط فراهم کن. فایل در رکورد `Storage.Files` با نام مناسب، MIME، اندازه، SHA-256، کلید و اتصال به رکورد مالک ثبت شود. برای دسترسی کاربر از قرارداد فعلی Storage و URL زمان‌دارِ مجاز همان tenant استفاده کن. اطلاعات دسترسی در secret store محیط می‌ماند.
-- `CreatedAt` و `CreatedBy` واقعی را هرجا از مبدأ و نگاشت کاربر قابل اثبات‌اند با offset مناسب منتقل کن. پیش از اعمال محدودیت NOT NULL برای CreatedAt و CreatedBy، مقادیر خالی تاریخی را گزارش کن و با اصلاح دستی مجاز و مستند کامل کن. مقدار جایگزین را در کد یا migration ثابت نکن. اگر زمان ثبت در Owl لازم است، آن را به‌عنوان زمان واردسازی مشخص کن. حساب ساختگی یا تاریخ حدسی را به نام نویسنده و زمان اصلی ثبت نکن.
-- batchها قابل ادامه و تکرار باشند. پس از upload، اندازه و hash را از RustFS بازخوانی کن و سپس metadata و رابطهٔ مالکیت را تطبیق بده. حد زمانی مبدأ و checkpoint را ثبت کن تا توقف worker، ورود هم‌زمان یا retry باعث duplicate یا مقصد اشتباه نشود. فایل‌های قبلی، شمار رکوردهای موفق، فایل‌های بدون payload و خطاهای هر سازمان را در پایان جداگانه بسنج.
-- استخراج، تطبیق و ابزار انتقال مشتری در مخزن جداگانهٔ `sod-sync` قرار می‌گیرند. مدل، نگاشت Fluent، migration و مسیر استفادهٔ فایل در Owl بمانند. مسیر شخصی، میزبان واقعی، رمز، نام مشتری و دادهٔ خصوصی را در این راهنما یا نمونهٔ منبع ننویس.
+```powershell
+# After a Release build, with the project's design-time configuration
+dotnet ef migrations has-pending-model-changes --project src/Host --startup-project src/Host --context OwlDatabaseContext --configuration Release --no-build
 
-## سازگاری نصب‌های قبلی
+# Only for an intentional model change, using the existing migration directory
+dotnet ef migrations add AddProductRelationship --project src/Host --startup-project src/Host --context OwlDatabaseContext --output-dir Deployment/Migrations
+```
 
-- فقط با درخواست صریح تجمیع کن. در زنجیرهٔ دارای نصب قبلی، شناسهٔ آخرین مرحلهٔ پایه را حفظ کن و تغییرات جدید را جدا بساز. حفظ یک شناسه به‌تنهایی نصب‌های قدیمی‌تر را ارتقا نمی‌دهد. مسیر تکمیل پیشوندهای شناخته‌شده را در Host زیر تراکنش و قفل بررسی کن و تاریخچهٔ ناشناخته یا ناقص را متوقف کن. تاریخچهٔ نصب دیگران را بازنویسی نکن.
-- migration، Designer و ModelSnapshot را با EF تولید کن. نصب تازه، ارتقای نسخهٔ میانی و آخرین نسخه، اجرای مجدد، نبود تغییر معلق، تطبیق schema و صحت داده‌ها را بیازما. رشتهٔ کامل اتصال محلی را در User Secrets یا متغیر محیطی بده و اسرار را وارد مخزن یا گزارش نکن.
+Do not run the example migration merely to test a checkout. Do not connect to a real SQL engine as part of routine verification. Test a domain consequence, a process or a code boundary with isolated dependencies. CI never needs a workbook, production credentials or a test SQL Server.
+
+## Customer data and RustFS
+
+Only perform a customer transfer when specifically requested. Keep extraction, reconciliation, synchronization, transfer tooling, operational data and source references in the separate `sod-sync` project. Owl owns its model, mappings, generated schema changes and file consumption path. Keep personal paths, real hosts, customer identities, credentials and private datasets out of examples, source and logs.
+
+1. Verify the source database against a confirmed `OrganizationId` in SodDb. A familiar name, backup or test copy cannot establish tenant identity. Determine whether the source is binary data, FILESTREAM, a path, a file name or a URL. Resolve textual references to actual authorized bytes. Metadata alone is incomplete.
+2. Use a private bucket and the current organization-separated Owl object key. Follow Compose and target configuration for endpoints, administration and runtime credentials. Keep secrets in the environment's protected store. Register `Storage.Files` with a meaningful name, MIME, size, SHA-256, object key and owner relationship. Access goes through the current Storage contract and tenant-authorized expiring URLs.
+3. Preserve proven `CreatedAt` with offset and `CreatedBy` through verified user mapping. Report missing historical data before mandatory constraints. Reconcile documented facts in the authorized source workflow. Avoid guessed dates, invented authors, synthetic defaults in migrations and manual target fixes. Label import time separately if needed.
+4. Use resumable, repeatable batches. Record the source cutoff and checkpoint. Handle concurrent arrivals, worker interruption and retry without duplicates or tenant drift. After upload read size and hash back from RustFS, then reconcile metadata and owner links.
+5. Report existing objects, successful records, references with missing bytes and errors separately for each organization. Verify access and ownership separately from file integrity.

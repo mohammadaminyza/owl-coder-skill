@@ -1,42 +1,68 @@
-# تست سناریومحور و E2E در Owl
+# Behavioral verification for Owl
 
-## اول سناریو، بعد سطح تست
+## Start with the failure the test should catch
 
-برای هر قاعده، وضعیت اولیه، کاربر یا سازمان، عمل، نتیجهٔ قابل مشاهده و اثر داده را مشخص کن. ماتریس را از قواعد دامنه و قرارداد موجود بگیر. مسیر موفق، مقادیر مرزی، ورودی نامعتبر، عدم مجوز، تکرار، refresh، شکست پس از اثر جزئی و رقابت را در صورتی پوشش بده که به همان قابلیت مربوط‌اند. برای ورودی‌هایی با یک رفتار، از تست پارامتری استفاده کن.
+Write down the initial state, organization and actor, action, observable result and expected data effect. Derive the matrix from the actual contract and domain policy. Include success, boundary values, invalid input, missing permissions, duplicate requests, refresh, partial failure and concurrency when relevant. Use xUnit `[Fact]` for one behavior and `[Theory]` for different inputs or states that exercise the same behavior.
 
-هر تست یک رگرسیون معنادار داشته باشد. از اسم و assertion معلوم باشد چه رفتاری اگر خراب شود، تست شکست می‌خورد. هر سناریو را در پایین‌ترین سطحی بسنج که بتواند ادعا را ثابت کند. نتیجهٔ دامنه، API، داده یا UI را بررسی کن و assertion را به جزئیات داخلی غیرمرتبط وابسته نکن.
+When replacing an old test, identify its real business assertion first. Rebuild useful coverage with typed inputs, public behavior and in-memory dependencies. Record the coverage difference. Do not weaken assertions, silently skip failures or count a provider check as business coverage.
 
-| سطح و محل | ادعای قابل اثبات | نمونهٔ Owl |
+| Level | What it establishes | Example |
 | --- | --- | --- |
-| Unit در `tests/Unit/<Module>` | قواعد Value Object، انتقال Aggregate و اثر رد شدن | قیمت یا فرمت نامعتبر رد شود. وضعیت قبلی پس از انتقال غیرمجاز حفظ شود. |
-| Integration در `tests/Integration/<Module>` | نگاشت و ذخیرهٔ SQL، تراکنش، رقابت، migration و تکرار | حساب در قلمرو مجاز به کاتالوگ برسد و رکوردهای شرکت دیگر حتی در count ظاهر نشوند. |
-| HTTP در `tests/Integration/<Module>` | ورودی و خروجی نسخه‌دار، status، خطا، headers و مجوز | ورود با سازمان مجاز، انتخاب خارج از دسترسی، نشست غایب و payload نامعتبر. |
-| E2E در `tests/E2E/ClientApp` | مسیر کاربر در مرورگر، Next، Host و دادهٔ ایزوله | کاربر شرکت را انتخاب کند، خطای ورود را ببیند، اصلاح کند، وارد شود و پس از refresh همان نشست را ببیند. |
-| Architecture در `tests/Architecture` | جهت وابستگی پروژه و جای نوع‌ها | `ProjectBoundaries` جهت وابستگی را می‌سنجد. `SourceLayout` پوشهٔ feature/role، نام مدل‌های Domain و Contract بدون پسوند `Dto` یا `DTO`، تعریف یکتای Typed ID در Framework، enumهای Catalog، رویداد مشترک، EF Configuration و ثبت HTTP را بررسی می‌کند. |
-| Performance و Scale | ظرفیت مسیر واقعی با workload و معیار قابل مقایسه | p95، throughput و نرخ خطای Query با فیلتر و صفحه‌بندی. در Scale Out، ترافیک هر replica بررسی شود. |
+| `tests/Unit/<Module>` | Value-object constraints, domain rules, transitions and rejection effects | Reject an invalid price or format. An invalid transition preserves state and emits no event. |
+| `tests/Integration/<Module>` locally | Multi-step coordination, permissions, idempotency and intermediate failure with in-memory substitutes | An eligible company selection grants scoped access. A removed membership receives no token. |
+| Local HTTP contract | Binding, enum naming, authorization, cancellation and response shape without an external service | An aborted request does not produce HTTP 500. |
+| Requested browser E2E | User-visible behavior in an explicitly authorized environment | Company selection, session handling or recovery after an edit conflict |
+| `tests/Architecture` | Structural rules for code and dependency direction | ProjectBoundaries checks references. SourceLayout checks feature and role folders, model naming without Dto or DTO, unique shared typed IDs, Catalog enums, event contracts, EF configurations and HTTP registration. |
+| Performance | Reproducible measurements with comparable inputs | Separate agent queue time from actual stage work and cache effects. |
 
-برای API بررسی کن نتیجهٔ ردشده ممکن است با تنظیمات ناقص هم به دست بیاید. در همان fixture مسیر مجاز را هم امتحان کن. برای rollback یا idempotency، داده یا اثر پایدار را پس از عمل بررسی کن. برای مقایسهٔ کارایی، منابع، داده، workload، baseline و معیار نتیجه را یکسان و مشخص نگه دار.
+Do not test physical table or column names, provider implementation details or the infrastructure itself. Avoid database creation, SQL fixtures, schema comparison, workbook fixtures, migration tests and a running Redis or external service. Check wiring by reviewing code, building and resolving DI. If translation matters, stop at an offline EF translation check before any connection opens. For model work follow the [isolated EF checks](database-and-file-migration.md). Never describe model consistency as proof of a real upgrade.
 
-## چه زمانی مرورگر لازم است؟
+## Check optional behavior only where required
 
-مسیرهایی مثل ورود و انتخاب شرکت، بازیابی بعد از خطای ورود، جابه‌جایی سازمان، ذخیره و بازکردن مجدد فرم، و تعارضی که کاربر باید از آن بازیابی شود معمولاً نتیجه‌ای دارند که از چند لایه عبور می‌کند. با دادهٔ آزمایشی مستقل و کنترل‌های قابل دسترس نتیجه را در صفحه، بعد از refresh یا بازکردن دوبارهٔ داده ثابت کن. حالت فارسی RTL، موبایل و تم را زمانی به مسیر اضافه کن که روی همان تعامل اثر دارند. ترکیب کامل اعتبارسنجی و وضعیت‌های API معمولاً در تست Unit، Integration یا HTTP پوشش بهتری می‌گیرد.
+- For every state change, assert the result and the ordered sequence of events, including changes without a status transition. Verify event sourcing by rebuilding state with no application subscribers. Record gaps when durable replay cannot be demonstrated. For a separate integration, check delivery and idempotent redelivery independently.
+- For a lock, reproduce the competing operations with controlled dependencies. Show the race condition and verify that unrelated resources can proceed. Two stock count openings in one warehouse compete while another warehouse remains independent. Avoid adding a locker, handler or mock solely to satisfy an example.
 
-برای ویرایش کهنه، سناریوی [نمونهٔ آموزشی Blog](blog-example.md) را ببین. نمونهٔ موجود در Owl، `tests/E2E/ClientApp/specs/identity.spec.ts` است.
+## Example scenarios
 
-برای Value Object، یک مقدار معتبر و دست‌کم مرزهای مربوط را بسنج. در Unit، نوع exception و کد دامنه را بررسی کن. اگر رفتار از HTTP قابل دسترسی است، یک تست قراردادی `400` و کد پایدار را بررسی کند و پاسخ را از نظر نبود مقدار خام exception یا جزئیات فنی بسنجد.
+Exercise the real utility in a domain-only unit test. Verify application service bindings separately in a local DI check.
 
-## اجرا و شواهد
+```csharp
+[Theory]
+[InlineData(null, "1")]
+[InlineData("009", "010")]
+[InlineData("99", "100")]
+public void CategoryCodePreservesItsWidth(string? last, string expected)
+{
+    Assert.Equal(expected, NumericCodeSequence.SuggestNext(last, ProductCategoryCode.MaxLength));
+}
 
-از `tests/README.md` و manifestهای checkout فعال شروع کن. برای فرمت کد در محدودهٔ تغییر، [فرمان بررسی بک‌اند و فرانت](development-and-delivery.md) را ببین. بسته به تغییر از `dotnet test Owl.slnx`، `npm --prefix src/Host/ClientApp run typecheck`، مجموعهٔ HTTP ماژول و Playwright استفاده کن. بررسی‌های SQL با `OWL_TEST_SQLSERVER` و دیتابیس ایزوله اجرا می‌شوند. پروژهٔ تست را با runner استاندارد xUnit اجرا کن. برای HTTP و E2E پروژهٔ جداگانهٔ `tests/Support/Identity.Fixture` را با `ConnectionStrings:OwlDb` آزمایشی اجرا کن. این ابزار و تست‌های xUnit از fixture مشترک C# استفاده می‌کنند. قبل از مرورگر، `OWL_TEST_BASE_URL` و برای spec هویت `OWL_TEST_IDENTITY` را طبق راهنما تنظیم کن. اثبات Secure Cookie در build منتشرشده انجام می‌شود.
+[Fact]
+public void CategoryCodeStopsAtItsLimit()
+{
+    var last = new string('9', ProductCategoryCode.MaxLength);
+    Assert.Null(NumericCodeSequence.SuggestNext(last, ProductCategoryCode.MaxLength));
+}
+```
 
-در تغییر نام یا مسیر، `dotnet test tests/Architecture/Architecture.Tests.csproj` را برای قراردادهای ساختاری اجرا کن. سناریوهای پوشش‌داده‌شده، دستور یا مسیر اجرا، نتیجهٔ واقعی و علت رد شدن یا Skip شدن هر بررسی لازم را گزارش کن. اگر فقط مستند تغییر کرده، پیوندها و نمونه‌های عملی همان مستند را اعتبارسنجی کن.
+- Test at least one valid value and each relevant boundary. Assert exception type and meaningful context. For exposed input verify a representative 400 and stable problem code without a raw exception or technical details.
+- For stock commands check [pipeline ordering and failure paths](octopus-patterns.md) with in-memory collaborators. Keep domain tests independent of the Application assembly.
+- For customer registration vary parent existence and organization, active trade class, person versus legal party, duplicate code and cancellation. Assert no mutation, event, upload or commit on rejection.
+- For pricing cover a foreign owner, repeated draft and accepted creation producing exactly one event. For media edits retain an existing document without recreating it, remove an omitted file once and reject an invalid primary index before upload.
+- For cross-module changes verify contract injection, access scope, role, invalid references, old revisions, dependency direction and retry. Simulate concurrent writers with independent in-memory state. Distinguish a valid empty history from an inaccessible record.
 
-- بیلد Development را برای HMR و بیلد انتشار را برای ورود، دسترسی و اجرای واقعی مرورگر جدا بسنج. روی لینک عمیقِ بدون مجوز بررسی کن که API پاسخ ۴۰۳ بدهد و ClientApp پس از نمایش صفحهٔ دسترسی وارد چرخهٔ بارگذاری نشود. بیلد آزمایشی را در پوشه و پورت مستقل از Next Dev فعال کاربر اجرا کن.
+## Execution and proof
 
-## اثبات پایان کار
+Start from `tests/README.md` and the relevant manifests. Select commands that exercise the change. Use `--no-restore` after a verified offline restore and `--no-build` only against current artifacts.
 
-- برای تغییر میان ماژول‌ها، بررسی معماری را کنار HTTP واقعی و persistence اجرا کن. بررسی مالکیت و جداسازی سازمان، نتیجهٔ درخواست مجاز، ورودی نامعتبر، کد تکراری، نسخهٔ قدیمی، دادهٔ قبلی و نحوهٔ تراکنش را به سناریوی کاربر وصل کن. یک تست با مجموعه‌ای از assertهای تزئینی معیار پایدارسازی نیست.
-- در کار Code First، از DB خالی و یک upgrade از نسخهٔ موجود نمونه بگیر. `has-pending-model-changes`، سازگاری migration history و نگاشت دقیق جدول و ستون را بررسی کن. برای UI قراردادی، کامپوننت مشترک را در صفحهٔ واقعی با فارسی و جهت مقابل، تم موردنیاز، موبایل و خطا بسنج.
-- در تحویل، SHA یا درخت Git آزموده، مسیر یا نسخهٔ مبدأ، نتیجهٔ build و سناریوها، Skip و مواردی که بررسی نشدند را قابل ردیابی کن. اگر کار به چت یا عامل دیگری واگذار شده، diff و شواهد خروجی‌اش را قبل از ادعای تکمیل مستقل بررسی کن. وضعیت کار را بر پایهٔ نتیجهٔ مرحله‌ها و برآورد زمان باقیماندهٔ همین اجرا گزارش کن.
+```powershell
+dotnet build Owl.slnx -c Release --no-restore -p:BuildClientApp=false
+dotnet test Owl.slnx -c Release -p:BuildClientApp=false
+dotnet test tests/Architecture/Architecture.Tests.csproj
+npm --prefix src/Host/ClientApp run typecheck
+npm --prefix src/Host/ClientApp run test:unit
+npm --prefix src/Host/ClientApp run build
+```
 
-برای تغییر مشترک، مصرف‌کننده‌های واقعی را در عرض کم و زیاد و با صفحه‌کلید بررسی کن. برای عملیات همزمان، اثر تکرار و رقابت را با شمارش ردیف‌های واقعی و تطبیق مانده و گردش بسنج. نتایج محیط ایزوله را از بررسی دیتابیس مشترک تفکیک کن.
+Run architecture checks after moving or renaming types. Use isolated process and architecture suites locally. CI runs compilation and .NET and Next.js unit suites. Browser testing is separate. Use it when requested for a real user flow in a permitted fixture. See `tests/E2E/ClientApp/specs/identity.spec.ts` and the [task-specific use cases](use-cases.md).
+
+Report the SHA or working tree, source revision or path, meaningful scenarios, actual commands, pass and failure totals, skips and reasons, untested behavior and remaining blockers. Separate local, browser and remote evidence. For long work give a current estimate based on observed stages. Check delegated diffs and evidence personally. For documentation-only changes validate links, examples and instructions. Never report an unexecuted scenario as successful.
