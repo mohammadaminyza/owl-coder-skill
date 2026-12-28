@@ -99,17 +99,7 @@ Route `GetProductItemsByFilterQueryHandler` to `IProductDataService` in Core/Con
 
 Each use case owns its query. A typed filter describes its criteria. Filtering, ordering and projection are independent. Never apply `ThenByDescending(projection)` as an implicit tie-breaker. Choose an explicit deterministic key. Prefer mapped navigation and EF methods over manual joins. Keep ordering and selection on the server.
 
-```csharp
-// WarehouseCenterDataService.GetLastCodeAsync
-public Task<string?> GetLastCodeAsync(OrganizationId organizationId, CancellationToken cancellationToken) =>
-    ReadAsync((db, token) => Query<WarehouseCenter>(db).Where(center => center.OrganizationId == organizationId)
-        .Select(center => center.Code)
-        .Where(NumericCodeOrder.IsNumeric)
-        .OrderByDescending(NumericCodeOrder.DigitCount)
-        .ThenByDescending(NumericCodeOrder.Digits)
-        .ThenByDescending(code => code.Length)
-        .FirstOrDefaultAsync(token), cancellationToken);
-```
+For a warehouse center, inspect `WarehouseCenterDataService.GetLastCodeAsync` and the corresponding suggestion service. For a product, inspect `ProductCodingDataService` and its configured template. Keep the query in the owner. Avoid a global `NumericCodeOrder` expression bag. A fixed-width numeric segment can use ordinal ordering within its own prefix and suffix. A variable-width numeric code needs an explicit significant-digit policy and deterministic tie-breaking. Verify the actual EF translation and bounded result.
 
 Return one scalar using `FirstOrDefaultAsync` or an ordered `LastOrDefaultAsync`. Avoid streaming all codes or transferring entire rows. Keep the shared sequence utility pure. The domain service calculates the next value, minimum width, maximum length and exhaustion behavior. A category may preserve `009` as `010`. A mixed set containing `009`, `12` and `P-10` needs an explicit numeric or template policy. Preserve prefix, suffix, significant zeroes, historical codes, organization boundaries and high precision. Exclude irrelevant formats. Check overflow and collisions. Do not normalize stored columns with `Collate` and chained `Replace` calls or introduce a universal numeric query.
 
@@ -162,28 +152,18 @@ Check explicit constructors, target-typed `new(...)`, object initializers and fa
 - Document when every nullable field may be absent by record type, operation and stage. Draft numbering can wait for finalization. Require `CreatedAt`, `CreatedBy` and other mandatory registration values throughout model, contract and database. Initialize them through valid construction. Avoid fabricated backfills, `null!`, `MemberNotNull` or changing nullability to silence the compiler. Verify the generated migration against the model. Do not run data repair scripts or hand-edit migrations.
 - Give duplicate organization code, unavailable username and reused request distinct exception types. Use parameterless constructors when there is no relevant context. Avoid passing reason tokens such as `request_already_used`. Follow `framework/Core/Domain/Exceptions` and the Octopus pattern, for example `InvalidArgumentToCreateValueObjectException<ProductId, Guid>` and `ValueObjectLengthExceededException<ProductCode>` with typed actual length and limit. Supply a fixed template such as `Customer '{customerId}' was not found` with a separate typed ID argument per placeholder. Avoid dotted reason strings, interpolated base messages and sensitive details. Map problem codes at the [HTTP boundary](http-and-client.md).
 
-### Factory example for an existing ID and a new ID
+### Existing and new GUID identifiers
 
-Compare `D:/Git/Octopus/framework/Core/Domain/ValueObjects/BrandId.cs` and `IdBase.cs`. The following target preserves Owl's GUID representation. The only constructor call is inside the owning type. Apply the same visibility to non-ID value objects. Never add `New()` to a type that cannot generate a meaningful value.
+Compare the public API of `D:/Git/Octopus/framework/Core/Domain/ValueObjects/BrandId.cs` and `IdBase.cs`. Owl preserves value semantics for its readonly record structs. Keep the implementation shared in `framework/Core/Domain/ValueObjects/GuidIdentifier.cs` and import the value object namespace. A single static extension implements `Create`, `New` and nullable parsing for `IGuidIdentifier`. Never copy these methods into every GUID identifier.
 
 ```csharp
-public readonly record struct BrandId : IValueObject<Guid>
+public readonly record struct UserId : IGuidIdentifier
 {
-    private BrandId(Guid value)
-    {
-        if (value == Guid.Empty)
-            throw new InvalidArgumentToCreateValueObjectException<BrandId, Guid>(value);
-
-        Value = value;
-    }
-
-    public Guid Value { get; }
-    public static BrandId Create(Guid value) => new(value);
-    public static BrandId New() => Create(Guid.NewGuid());
+    public required Guid Value { get; init => field = GuidIdentifier.Validate<UserId>(value); }
 }
 ```
 
-Use `BrandId.Create(existingId)` to bind an existing identity and `BrandId.New()` inside the aggregate creation flow. For a real business code, see [the code factory and reassignment rule](catalog-brands.md). When replacing a public constructor, check all source callers, EF conversion, JSON binding, seeds and test fixtures before claiming compatibility.
+Use `UserId.Create(existingId)` for an existing user, `UserId.New()` inside the owning creation flow and `UserId.Parse(text)` at a text boundary. An empty GUID cannot identify a user. Test valid compact and hyphenated input, missing and malformed values, equality and JSON materialization. Avoid embedding GUID format strings or slicing identifiers in use cases. A protocol that genuinely requires a particular representation owns that decision at its adapter. Keep generated database identities and business codes on their own lifecycle. See [the code factory and reassignment rule](catalog-brands.md).
 
 ## Business validation belongs to Domain
 
@@ -192,6 +172,21 @@ Application services and handlers obtain facts, coordinate calls and persist acc
 Authenticate and authorize every HTTP action at its endpoint or group. Never repeat the access check in a use case. Keep tenant filters, ownership, permitted data scope and domain decisions such as the prohibition on self-approval intact.
 
 ## Enumerations and state
+
+Assign every member of every C# enum an explicit, stable integer, including internal, nested and test enums. Preserve existing numeric values, gaps, flags and underlying types. Never shift a zero-based enum to one-based merely for style. For a new enum, decide whether zero has a business meaning. A missing required value must fail binding.
+
+```csharp
+public enum ReceiptPhase
+{
+    Quantity = 1,
+    Valuation = 2,
+    Final = 3
+}
+```
+
+Use the same typed value across domain, event, command, query and HTTP models. Store canonical text such as `supplier_quote` with `SqlEnumConverter<TEnum>`. Keep externally defined identifiers stable. Check nullable fields, column lengths, collations, indexes, keys, defaults, check constraints and ordering. Numeric ordinal order and lexical order can differ. Verify the final EF provider mapping. Changing the CLR enum declaration alone does not change stored data.
+
+When migrating populated numeric or bit columns, generate the migration with EF tooling. Convert each existing value to its canonical code in the migration and reverse the mapping before reverting the column type. Preserve nulls. Check the generated scripts in both directions and verify no pending model changes. Avoid handwritten DDL, runtime schema repair and editing applied migrations.
 
 Every status is a member of its owning enum. Never encode statuses using `const string`, `const int`, static readonly aliases, a boolean flag or the output of `nameof`. An independent yes/no fact may remain a boolean. Represent an activation lifecycle with the appropriate status enum. In particular, a Domain Event carrying a previous or next status must carry that enum. The shared JSON and persistence adapters own external codes.
 
@@ -213,6 +208,8 @@ Model transitions explicitly with `Activate`, `Deactivate`, `Enable`, `Disable`,
 - When a document must preserve facts at issue time, embed `CustomerInfo`, `SellerInfo` or `ProductInfo` under `Customer`, `Seller` or `Product`. Keep reference IDs and searchable fields. Verify that later reference edits leave the document unchanged. Read live data by reference. Reserve Snapshot for technical concepts such as EF ModelSnapshot. Map old physical column names compatibly.
 
 ## Mapping, registration and initial data
+
+Keep reusable EF converters in `framework/Infrastructure/SqlServer/Converters`. Keep feature-specific converters under the owning module's `Infrastructure/SqlServer/Converters`. Give each converter its own file. Compare `D:/Git/Octopus/framework/Infrastructure/Mongo/Shared/BsonSerializers` for placement. The provider in Owl is EF Core. A framework project must have no shipment-specific mapping or other feature contract. Delivery owns its mapping, Transport owns its relationships and Host connects them at composition. A read projection may depend on another module's contract. Never expose that module's domain type as a shortcut.
 
 Use `OwlBaseDbContext` at runtime and Host `OwlDatabaseContext` for consolidated migrations. Implement `IEntityTypeConfiguration<T>` in `<Entity>Configuration.cs` with schema, collation, names, types, precision, optionality, keys, owned relationships, converters and integrity constraints. Keep EF attributes such as `[Column]` off domain types. Apply configurations and register each typed-ID converter once through context conventions. Use typed IDs between aggregates. Preserve physical contracts through [EF migrations](database-and-file-migration.md). Business effects belong to domain behavior and event handlers. Keep extraction, reconciliation, sync scripts and operational datasets in the separate `sod-sync` project.
 

@@ -9,6 +9,8 @@ Use this skill in an Owl checkout or worktree. Confirm `Owl.slnx` and `src/Host`
 
 ## Mandatory checks for every agent
 
+For a workflow, trace the definition, draft, published revision, running instance and actual reviewer separately. Read [the workflow ownership example](references/domain-boundaries-and-workflows.md) and [the Password domain service pattern](references/octopus-patterns.md). For shared infrastructure, verify which module owns the mapping and read [the converter and enum rules](references/architecture-and-modeling.md).
+
 Read this section first. Choose the nearest [real Owl use case](references/use-cases.md) for each decision, then follow the relevant reference rows. A single example cannot establish the design for every feature. For each changed use case, identify the actual files that own its entry, state change, rules, event and read side. Review the diff against this table before returning a result.
 
 | Question | Required evidence |
@@ -18,7 +20,7 @@ Read this section first. Choose the nearest [real Owl use case](references/use-c
 | Who decides whether a change is legal? | Domain rules invoked by the owning factory or operation. Application services, command handlers and event handlers perform no business validation. Domain determines eligibility from typed facts. |
 | Who creates dependencies and domain objects? | Inject the DbContext, repository and domain service through DI. Call only the owning factories for aggregates and value objects, including IDs. Reject direct and target-typed construction at call sites, even in examples, seeds and tests. |
 | Does this need a value object? | Keep ordinary names and descriptions as text. Introduce a value object for identity or a distinct concept with intrinsic validity or behavior. Validate it once inside its private construction path. A domain rule covers relationships, state or external facts. |
-| How is a status represented? | Use the owning enum everywhere in domain decisions and events. Never use `const` fields, boolean surrogates or `nameof` as status values. Use `nameof` for member references. Resolve visible text from localized resources. |
+| How is a status represented? | Use the owning enum in decisions and events. Explicitly assign every C# member its stable numeric value. Persist canonical text through the shared EF converter. Keep serialization attributes off models. Never use `const` fields, boolean surrogates or `nameof` as status values. Use `nameof` for member references. Resolve visible text from localized resources. |
 | Where does an event live? | Use a concise past-tense name such as `BrandCreated` in the aggregate's Domain Events folder. A published contract belongs in Contract Events and ends in `IntegrationEvent`. Keep storage formatting out of domain events. |
 | Who binds and validates HTTP input? | Use typed request members and the single HTTP JSON policy. Register ASP.NET Core validation in the project declaring the models. Bind query records with `[AsParameters]`. Prove malformed input stops before dispatch. Keep business rules in Domain. See [HTTP binding](references/http-and-client.md). |
 | Which events cover the state changes? | The aggregate must raise a domain event for every state change, including changes to details, owned children and associations even when status stays the same. Account for every transition in order. A rejected or unchanged operation emits none. |

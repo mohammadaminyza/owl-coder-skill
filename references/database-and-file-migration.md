@@ -20,6 +20,14 @@ dotnet ef migrations add AddProductRelationship --project src/Host --startup-pro
 
 Do not run the example migration merely to test a checkout. Do not connect to a real SQL engine as part of routine verification. Test a domain consequence, a process or a code boundary with isolated dependencies. CI never needs a workbook, production credentials or a test SQL Server.
 
+## Converting an existing enum column to text
+
+Keep the CLR member values stable. Read the previous provider mapping before generating a separate EF migration. For example, the supplier activity status used a bit where true meant active. Its text representation uses `active` and `inactive`. Derive that correspondence from the old mapping, since enum ordinals may differ from boolean values. A nullable warehouse temperature keeps null. The product coding source participates in a composite key.
+
+1. Use the owning EF converter to generate a one-to-one mapping. Check maximum code length, aliases, invalid values and the inverse for every member. Never coerce unknown input to a default. Review dependent keys, foreign keys, indexes, defaults and constraints.
+2. Inspect the generated operations. An isolated `AlterColumn` can leave numeric text in populated rows. When needed, generate explicit data operations through EF design-time scaffolding. In `Up`, widen the column first, translate the old values, then restore constraints. In `Down`, reverse the mapping while the column still holds text, then restore the old type and keys. For `UpdateData` supply the actual intermediate store types when the target snapshot describes a different type. Keep the generated migration self-contained.
+3. Generate the upgrade and downgrade scripts offline, including the path back to the base branch. Verify operation order and inverse mappings. Check the snapshot for pending changes. Use repository line endings for generated files. Report script generation and application to a real database separately.
+
 ## Customer data and RustFS
 
 Only perform a customer transfer when specifically requested. Keep extraction, reconciliation, synchronization, transfer tooling, operational data and source references in the separate `sod-sync` project. Owl owns its model, mappings, generated schema changes and file consumption path. Keep personal paths, real hosts, customer identities, credentials and private datasets out of examples, source and logs.

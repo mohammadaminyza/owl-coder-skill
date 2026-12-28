@@ -23,6 +23,14 @@ Trace the use case, lifecycle, writer, transactional invariants and consumers. G
 5. A running case retains its starting revision. Apply changes to subsequent requests. Persist the decision stage, actor, time, outcome and revision. Deliver integration events via outbox. Avoid creating a table for every event. Report the actual decision history.
 6. A process settings page edits the same definition in the [shared decision tree](interactive-components.md). Keep sample routes for technical exploration only. Use the owner's API for loading and saving. Backend logic remains authoritative.
 
+### Publishing and using a workflow
+
+- `ProcessFlow` owns the organization, process identity, revision and definition. Check the expected revision and tenant before mutation. Preserve the original graph and event sequence on a conflict. Only successful publication changes the active definition. A receipt draft has its own revision, editing step and base published revision. Never use a dummy graph wrapping a second graph.
+- `WorkflowGraph` describes a route used by several modules. It has no independent identity. Keep topology checks separate from process eligibility. `WorkflowTopology` checks reachability, unknown targets, cycles and duplicate fallbacks. `IProcessFlowDomainService` owns publication policy and simulation. Pick behavior from a typed process, without an `extended` boolean. The supplier policy belongs to PurchaseOrder.
+- Use `WarehouseReceiptSource.Custom`, `ReceiptPhase.Valuation`, `WorkflowAction.SaveValuation` and `WorkflowDecision.Approve`. Avoid a helper that only compares a string to a literal. Model receipt identity and draft/publication state independently. Only contract and storage adapters encode identifiers. Keep administrator-defined stage codes and configurable labels as data.
+- Carry `WorkflowReviewer` through steps, worklists, grants and decisions. Use `ForUser` and `ForClaim`. Compare typed identities, claims and roles. Never split prefixes, build role/user/claim strings or perform a string round trip to decide access. A direct manager is resolved from the relevant relationship. Only the persistence boundary handles pre-existing encoded keys.
+- Test merging branches, loops, priority, missing destinations, absent fallbacks, ineligible reviewers, tenant isolation, stale drafts, publication and simulation. Verify that a running instance continues to use its saved revision.
+
 ## Operational invariants
 
 - Warehouse checks only affected locations before deletion. Fulfillment coordinates picking and dispatch. Inventory owns traceable receipt and issue lines. A lot may have several balances. Resolve or create the lot in the same receipt transaction.

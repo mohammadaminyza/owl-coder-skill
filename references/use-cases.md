@@ -119,6 +119,12 @@ Trace `src/Inventory/Core/Application/WarehouseTransfers/Commands/WarehouseTrans
 
 For a real producer and receiver, follow the [Octopus order approval and product image flows](events.md). Identify the originating domain event, local reaction, integration contract and receiving module separately. Verify the receiver's effect and repeated delivery using the same message ID. A staged message and a replayable aggregate stream have different purposes.
 
+## Which asset owns this transaction?
+
+Trace `ApproveAssetTransactionCommandHandler`, `IAssetRepository.GetTransactionAsync`, `Asset.ApproveTransaction` and `AssetTransaction.Approve`. Fetch the asset and its requested transaction together under organization, asset and transaction identifiers. Return the feature's typed missing-resource exception for a missing scoped result. Keep cross-aggregate ownership and allowed transitions in Domain. Verify the actual approval event and the additional status event when the transaction changes the lifecycle. A failed approval must leave both objects unchanged.
+
+Use an injected directory for external facts about currency, location, cost center and accounts. An asynchronous domain rule decides whether the proposed entry is valid. Retrieve a single projected model through the feature data service for a read. Keep the query handler independent of the write repository. Never route these operations through a static `RequireAssetAsync` or `RequireTransactionAsync` helper.
+
 ## How should a filtered product list be read?
 
 Read `src/Catalog/Core/Application/Products/Queries/GetProductItemsByFilterQueryHandler.cs` and `src/Catalog/Infrastructure/SqlServer/Products/ProductDataService.cs`. The handler passes the typed query to the data service. In `GetByFilterAsync`, product type, status and search narrow the result before the stable ordering and projection.

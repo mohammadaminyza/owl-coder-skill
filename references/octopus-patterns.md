@@ -90,6 +90,12 @@ Read `Catalog/Core/Domain/Inventories/Services/IProductService.cs` with `Catalog
 
 Before declaring a new service, search all partials, feature interfaces, domain methods and registrations. A reusable service has a coherent responsibility and a domain-facing interface close to the consumer. Register its internal implementation with that interface. Use the existing feature service for related operations. Keep pure operations close to the value they describe. Never introduce a wrapper solely to make a class name end in `Service`.
 
+### Password as a domain service example
+
+Open `D:/Git/Octopus/src/UserManagement/Core/Domain/Users`. Compare `Entities/User.cs`, `ValueObjects/Password.cs`, `Services/IPasswordDomainService.cs`, `Rules/PasswordComplexityRule.cs` and `Rules/PasswordCompareRule.cs`. Trace `User.ChangePassword` into `SetPassword`. The user owns the transition, specific rules decide admissibility, the service provides hashing and comparison and the value object holds the result. This example illustrates responsibility boundaries. Use the project's established identity provider for security-sensitive implementation.
+
+Apply that split to Owl. The aggregate calls `CheckRule` or `CheckRuleAsync` before mutation. Inject a cohesive domain service by interface. Pass input values and narrow fact providers to the rule. Keep transitions, events and identity creation with the aggregate. Avoid a static application helper that combines reference lookups, business decisions and exception translation.
+
 ## Follow the creation boundary
 
 Read `D:/Git/Octopus/framework/Core/Domain/ValueObjects/BrandId.cs` and `IdBase.cs`. The private constructor validates an existing identifier. `Create(value)` accepts an existing ID. `New()` generates an identity. In `src/Catalog/Core/Domain/Brands/Entities/Brand.cs`, `Name` is a string. `SetProps` checks a reusable name-length rule and handles optional description and image data separately. The asynchronous creation path checks a repository-dependent rule.
